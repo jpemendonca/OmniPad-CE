@@ -45,7 +45,8 @@ enum { BT_AUTO_OFF, BT_AUTO_FULL, BT_AUTO_PEEK };
 #define BT_AUTO_PEEK_INQ  3
 #define BT_AUTO_PEEK_MS   20000      /* ... every 20 s */
 
-/* Which background search runs now. linked counts pads with a link up, ready or not. */
-int  bt_auto_mode(int slot_free, int rest_quiet, int linked, int fake_csr);
+/* Which background search runs now. linked counts pads with a link up, ready or not; le_linked
+ * those of them on LE. */
+int  bt_auto_mode(int slot_free, int rest_quiet, int linked, int fake_csr, int le_linked);
 
 #endif /* BT_SCHED_H */

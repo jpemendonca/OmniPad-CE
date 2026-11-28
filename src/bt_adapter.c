@@ -1115,7 +1115,10 @@ static void run_host(bt_dev_t *d)
             uint16_t vid, pid;
             if (!usb_hotplug_slot_ids(i, &vid, &pid) && vpad_slot_is_free(i)) slot_free = 1;
         }
-        int mode = bt_auto_mode(slot_free, rest_quiet(), connected, d->fake_csr);
+        int le_linked = host_le_linked_count(h);
+        /* Nor the light LE scan, for the same test (issue 14) */
+        host_set_le_quiet_when_linked(h, d->fake_csr || le_linked);
+        int mode = bt_auto_mode(slot_free, rest_quiet(), connected, d->fake_csr, le_linked);
         if (mode != auto_mode) {
             auto_mode = mode;
             host_tune_set(h, "inq_len", mode == BT_AUTO_PEEK ? BT_AUTO_PEEK_INQ : BT_AUTO_FULL_INQ);

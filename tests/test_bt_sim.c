@@ -747,7 +747,9 @@ static void adapter_turn(host_t *h)
     if (!g_auto_on) return;
     {
         long now = now_ms();
-        int mode = bt_auto_mode(1, 0, host_linked_count(h), g_c.clone);
+        int le_linked = host_le_linked_count(h);
+        host_set_le_quiet_when_linked(h, g_c.clone || le_linked);
+        int mode = bt_auto_mode(1, 0, host_linked_count(h), g_c.clone, le_linked);
         if (mode != g_auto_mode) {
             g_auto_mode = mode;
             host_tune_set(h, "inq_len", mode == BT_AUTO_PEEK ? BT_AUTO_PEEK_INQ : BT_AUTO_FULL_INQ);
@@ -902,12 +904,13 @@ static void test_bt_cmdq_flush_transportGone_stops(void)
 static void test_bt_auto_mode_table_keepsTheRules(void)
 {
     /* assert */
-    CHECK(bt_auto_mode(0, 0, 0, 0) == BT_AUTO_OFF, "no search with every slot taken");
-    CHECK(bt_auto_mode(1, 1, 0, 0) == BT_AUTO_OFF, "no search around rest mode");
-    CHECK(bt_auto_mode(1, 0, 0, 0) == BT_AUTO_FULL, "full search with nothing connected");
-    CHECK(bt_auto_mode(1, 0, 0, 1) == BT_AUTO_FULL, "a clone searches too with nothing connected");
-    CHECK(bt_auto_mode(1, 0, 1, 0) == BT_AUTO_PEEK, "a good chip takes a short look with a pad connected");
-    CHECK(bt_auto_mode(1, 0, 1, 1) == BT_AUTO_OFF, "a clone with a pad connected is left alone");
+    CHECK(bt_auto_mode(0, 0, 0, 0, 0) == BT_AUTO_OFF, "no search with every slot taken");
+    CHECK(bt_auto_mode(1, 1, 0, 0, 0) == BT_AUTO_OFF, "no search around rest mode");
+    CHECK(bt_auto_mode(1, 0, 0, 0, 0) == BT_AUTO_FULL, "full search with nothing connected");
+    CHECK(bt_auto_mode(1, 0, 0, 1, 0) == BT_AUTO_FULL, "a clone searches too with nothing connected");
+    CHECK(bt_auto_mode(1, 0, 1, 0, 0) == BT_AUTO_PEEK, "a good chip takes a short look with a pad connected");
+    CHECK(bt_auto_mode(1, 0, 1, 1, 0) == BT_AUTO_OFF, "a clone with a pad connected is left alone");
+    CHECK(bt_auto_mode(1, 0, 1, 0, 1) == BT_AUTO_OFF, "an LE pad connected is left alone (issue 14)");
 }
 
 /* ---- the host over the chip ---- */
@@ -1130,6 +1133,29 @@ static void xbox_asks_for_params(unsigned min, unsigned max, unsigned latency, u
     event(g_c.air, 0x3E, m, 11);
 }
 
+static void test_xbox_connected_noSearchTakesTheRadio(void)
+{
+    /* arrange: an Xbox playing on LE kept dropping with 0x22 (issue 14) */
+    host_t *h = sim_open(0);
+    store_xbox(h);
+    g_auto_on = 1;
+    g_c.xbox.on = 1;
+    run(h, 20000);
+    int x = slot_of_addr(h, XBOX_ADDR);
+    CHECK(x >= 0, "the Xbox has a slot");
+    if (x < 0) { host_close(h); return; }
+    int from = g_c.nsent;
+
+    /* act */
+    run(h, 60000);
+
+    /* assert */
+    CHECK(count_op_since(from, OP_INQUIRY) == 0, "no background search while it is linked, got %d",
+          count_op_since(from, OP_INQUIRY));
+    CHECK(!h->le_scanning, "nor the light LE scan");
+    host_close(h);
+}
+
 static void test_xbox_asksForParams_isAnswered(void)
 {
     /* arrange: an Xbox playing; unanswered, its request dropped the link 40 s later with 0x22 (issue 14) */
@@ -1242,6 +1268,7 @@ int main(void)
     test_xbox_slowLink_duringPageSearch_noInquiryUntilReady();
     test_xbox_and_ds4_together_bothPlay();
     test_xbox_asksForParams_isAnswered();
+    test_xbox_connected_noSearchTakesTheRadio();
     test_ds4_switchedOffAndOn_comesBack();
     test_transport_adapterPulled_isLost();
     test_transport_chipGoesDeaf_isLostInSeconds();

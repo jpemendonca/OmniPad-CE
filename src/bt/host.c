@@ -2555,6 +2555,14 @@ int host_linked_count(const host_t *h)
     return n;
 }
 
+int host_le_linked_count(const host_t *h)
+{
+    int i, n = 0;
+
+    for (i = 0; i < HOST_MAX_PADS; i++) n += h->links[i].used && h->links[i].connected && h->links[i].le;
+    return n;
+}
+
 int host_transport_lost(const host_t *h) { return h->dead; }
 
 /* Seconds left of the pause for the system (a call that was not ours,

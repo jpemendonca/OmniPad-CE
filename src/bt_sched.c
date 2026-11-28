@@ -50,9 +50,13 @@ void bt_cmdq_flush(bt_cmdq_t *q, bt_cmdq_send_fn send, void *ctx)
 
 /* A search takes radio time from the pads. On a clone that hangs when a command arrives while a
  * pad reports, not even the short look is safe (PS5, 2 Nov). */
-int bt_auto_mode(int slot_free, int rest_quiet, int linked, int fake_csr)
+int bt_auto_mode(int slot_free, int rest_quiet, int linked, int fake_csr, int le_linked)
 {
     if (!slot_free || rest_quiet) return BT_AUTO_OFF;
     if (!linked) return BT_AUTO_FULL;
+    /* An Xbox Series on LE dropped with LL Response Timeout (0x22) every few minutes on a UB500,
+     * twice 6-7 s after a short look began (issue 14, reports EQKH and 22NS). Off while one is linked,
+     * to see whether the drops stop; the dashboard's search still works. */
+    if (le_linked) return BT_AUTO_OFF;
     return fake_csr ? BT_AUTO_OFF : BT_AUTO_PEEK;
 }
