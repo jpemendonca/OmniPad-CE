@@ -61,6 +61,7 @@ host-test:
 	clang -O1 -Isrc -Isrc/bt tests/test_joycon_join.c src/joycon_join.c src/bt/bt_profiles.c src/bt/generic.c src/bt/crc32.c src/util.c src/log.c -o $(BUILD)/test_joycon_join
 	./$(BUILD)/test_joycon_join
 	python3 tools/check_i18n.py
+	python3 tools/make_payloads_json.py --self-test
 
 check-tests:
 	python3 tools/check_tests_catch_bugs.py

@@ -14,6 +14,8 @@ Serve o loader de payloads que você já usa. Só mandar o arquivo não basta: s
 - **Pendrive e payload manager:** copie o `OmniPad-CE.elf` pra raiz de um pendrive formatado em exFAT, plugue no PS5 e inicie pelo seu payload manager.
 - **PLK Payload Manager:** mande o `OmniPad-CE.elf` e aperte **Launch**.
 
+Pra atualizar sem mandar o arquivo de novo: no PLK Payload Manager, adicione `https://github.com/jpemendonca/OmniPad-CE/releases/latest/download/payloads.json` como repositório (custom repository). O OmniPad CE aparece na lista, e cada versão nova se instala por lá. Vale a partir da versão 1.7.2.
+
 Depois de iniciar, confira o aviso no canto da tela: **"OmniPad ... ativo"**. Ele também mostra o endereço do painel. Sem esse aviso, o OmniPad não está rodando.
 
 ## 3. Conecte o controle

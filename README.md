@@ -57,6 +57,8 @@ Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
    - **PLK Payload Manager:** send `OmniPad-CE.elf`, then press **Launch**.
 
    A notification "OmniPad ... running" confirms it started. No notification means it did not start.
+
+   **Updates through PLK Payload Manager:** add `https://github.com/jpemendonca/OmniPad-CE/releases/latest/download/payloads.json` as a custom repository. OmniPad CE then shows up in its list, and each new version installs from there, checked against its SHA-256. Releases from 1.7.2 on carry this catalog.
 3. Connect a controller:
    - **USB cable or 2.4 GHz dongle:** plug it into any USB port.
    - **Bluetooth:** plug a USB Bluetooth adapter into the PS5 (see below), then put the controller in pairing mode. On a DS4, hold Share + PS until the light flashes fast. OmniPad finds it by itself. Next time, pressing PS is enough.

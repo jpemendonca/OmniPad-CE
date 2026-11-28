@@ -60,7 +60,7 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
   1. Bump `src/version.h`.
   2. Run `make -f ps5.mk clean`, then the full gate.
   3. Tag `vX.Y.Z` on `main`.
-  4. Run `gh release create` with `dist/OmniPad-CE.elf` and `firmware/rtl_bt/LICENCE.rtlwifi_firmware.txt`.
+  4. Run `python3 tools/make_payloads_json.py`, which writes `dist/payloads.json` and `dist/icons.json` for PLK Payload Manager (issue 16). Then run `gh release create` with `dist/OmniPad-CE.elf`, those two files and `firmware/rtl_bt/LICENCE.rtlwifi_firmware.txt`. Never mark a release as a pre-release: the manager reads `releases/latest`, which skips them.
   5. Write the release notes in English: what's new, what was tested on the PS5, the sha256, and the licences. Keep them positive: no lists of what was not tested, no bugs of older versions, no apologies. Tell the maintainer in the chat about anything left open, and list as tested only what was tested.
   6. Title the release `OmniPad CE X.Y.Z: <one-line summary in English>`. OmniPad CE is the project, not an unofficial build: never call a release "não oficial".
 
