@@ -46,6 +46,23 @@ static void log_hex(const char *what, unsigned op, const unsigned char *p, int l
     else log_line("%s: %s(len %d)", what, hex, len);
 }
 
+/* OmniPad: while an LE pad is linked every command and event is logged, up to a budget per link,
+ * to see what comes before an LE drop (issue 14). Left out: the idle probe and its reply, completed
+ * packets and a search's results, which come often and say nothing about the link. */
+static int le_trace(host_t *h, const unsigned char *ev, int len, unsigned op)
+{
+    if (h->le_trace_left <= 0 || !host_le_linked_count(h)) return 0;
+    if (ev) {
+        if (ev[0] == 0x13 || ev[0] == 0x01 || ev[0] == 0x02 || ev[0] == 0x22 || ev[0] == 0x2F) return 0;
+        if (ev[0] == 0x3E && len >= 3 && ev[2] == 0x02) return 0;
+        if (ev[0] == 0x0E && len >= 5) op = le16(ev + 3);
+        if (ev[0] == 0x0F && len >= 6) op = le16(ev + 4);
+    }
+    if (op == OP_READ_BUFFER_SIZE || op == OP_INQUIRY) return 0;
+    h->le_trace_left--;
+    return 1;
+}
+
 /* With fewer event reads kept while idle (dialog mode), a command opens them
  * all again for a while, so that its reply is read. */
 static void reads_for(host_t *h, int n)
@@ -75,11 +92,12 @@ int send_cmd(host_t *h, unsigned op, const void *p, int len)
         h->full_reads_until = now_ms() + 2000;
         reads_for(h, HOST_EV_READS);
     }
-    if (g_tune.trace) {
+    if (g_tune.trace || le_trace(h, NULL, 0, op)) {
         unsigned char c[64];
         int k = len < (int)sizeof c ? len : (int)sizeof c;
         memcpy(c, p, (size_t)k);
         if (op == OP_LINK_KEY_REPLY && k >= 22) memset(c + 6, 0, 16);   /* never a key in the log */
+        if (op == 0x2019 && k >= 28) memset(c + 12, 0, 16);             /* LE Start Encryption: nor here */
         log_hex("trace cmd", op, c, len);
     }
     return h->hci.ops->cmd(h->hci.ctx, op, p, len);
@@ -1677,11 +1695,12 @@ static void on_event(host_t *h, const unsigned char *ev, int len)
     int i;
 
     if (len < 2) return;
-    if (g_tune.trace && ev[0] != 0x13) {
+    if ((g_tune.trace && ev[0] != 0x13) || le_trace(h, ev, len, 0)) {
         unsigned char c[64];
         int k = len < (int)sizeof c ? len : (int)sizeof c;
         memcpy(c, ev, (size_t)k);
         if (ev[0] == 0x18 && k >= 24) memset(c + 8, 0, 16);            /* never a key in the log */
+        if (ev[0] == 0x3E && k >= 36 && ev[2] == 0x09) memset(c + 4, 0, 32);   /* nor a DHKey */
         log_hex("trace ev", 0, c, len);
     }
     if ((ev[0] == 0x02 || ev[0] == 0x22 || ev[0] == 0x2f) && !inquiry_valid(ev, len)) {
@@ -1879,6 +1898,12 @@ static void on_event(host_t *h, const unsigned char *ev, int len)
         if (len >= 3) le_on_meta(h, ev + 2, len - 2);
         break;
 
+    case 0x0C:  /* OmniPad: Read Remote Version Information Complete: status, handle, version, maker, subversion */
+        if (len >= 10 && (l = link_by_handle(h, le16(ev + 3))) != NULL)
+            log_line("pad %s: Bluetooth version %u, maker %#06x, subversion %#06x (status %#04x)",
+                     addr_str(l->addr), ev[5], le16(ev + 6), le16(ev + 8), ev[2]);
+        break;
+
     case 0x0E:  /* Command Complete: credits, opcode, return parameters */
         if (len < 6) break;
         /* The reply is in: reads opened only for it go back at once, not 2 s
@@ -1887,6 +1912,7 @@ static void on_event(host_t *h, const unsigned char *ev, int len)
         h->cc_op = le16(ev + 3);
         h->cc_len = len < (int)sizeof h->cc ? len : (int)sizeof h->cc;
         memcpy(h->cc, ev, (size_t)h->cc_len);
+        le_on_complete(h, ev, len);
         break;
 
     case 0x0F:  /* Command Status: status, credits, opcode */
@@ -2767,6 +2793,14 @@ static void chip_report(host_t *h)
     chip_read(h, "local name", 0x0C14, NULL, 0);
     chip_read(h, "extended inquiry response", 0x0C51, NULL, 0);
     chip_read(h, "supported commands", 0x1002, NULL, 0);
+    /* OmniPad: kept, so commands a controller lacks are not sent to it; the end too goes to the log */
+    if (h->cc_op == 0x1002 && h->cc_len >= 6 + 64 && h->cc[5] == 0) {
+        char hex[3 * 24 + 1];
+        memcpy(h->cmds, h->cc + 6, 64);
+        h->cmds_ok = 1;
+        for (int i = 0; i < 24; i++) snprintf(hex + 3 * i, 4, "%02x ", h->cmds[40 + i]);
+        log_line("chip: supported commands, bytes 40 to 63: %s", hex);
+    }
     chip_read(h, "buffer size", 0x1005, NULL, 0);
     chip_read(h, "local extended features p1", 0x1004, page1, 1);
 }

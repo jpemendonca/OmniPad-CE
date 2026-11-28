@@ -37,6 +37,10 @@
 #define OP_LE_GENERATE_DHKEY     0x2026
 #define OP_LE_CONN_PARAM_REPLY   0x2020
 #define OP_LE_CONN_PARAM_NEG     0x2021
+#define OP_LE_READ_REMOTE_FEATURES 0x2016
+#define OP_LE_READ_PHY           0x2030
+#define OP_READ_REMOTE_VERSION   0x041D
+#define OP_READ_AUTH_PAYLOAD_TO  0x0C7B
 
 #define CID_ATT     0x0004
 #define CID_LE_SIG  0x0005
@@ -88,6 +92,7 @@ enum {
 #define T_ATT_RESEND     1500
 #define ATT_TRIES           4
 #define T_SETUP         30000
+#define LE_TRACE_LINES    200   /* OmniPad: commands and events logged for each LE link */
 
 /* ---- helpers --------------------------------------------------------------- */
 
@@ -562,6 +567,7 @@ void le_on_meta(host_t *h, const unsigned char *ev, int len)
         l->handle = le16(ev + 2) & 0x0FFF;
         l->t_conn = now_ms();
         log_line("le pad %s: connected, handle %#05x", addr_str(l->addr), l->handle);
+        h->le_trace_left = LE_TRACE_LINES;
         {
             int at = ev[0] == 0x0A ? 24 : 12;   /* the enhanced event carries two private addresses first */
             if (len >= at + 6) log_params(l, "link", le16(ev + at), le16(ev + at + 2), le16(ev + at + 4));
@@ -579,6 +585,17 @@ void le_on_meta(host_t *h, const unsigned char *ev, int len)
 
     case 0x06:  /* Remote Connection Parameter Request */
         on_param_request(h, ev, len);
+        break;
+
+    case 0x04:  /* OmniPad: Read Remote Features Complete: status, handle, the pad's LE features */
+        if (len < 12) break;
+        l = le_link_by_handle(h, le16(ev + 2) & 0x0FFF);
+        log_line("le pad %s: features %02x %02x %02x %02x %02x %02x %02x %02x (status %#04x): "
+                 "LE Ping %s, 2M PHY %s, parameter request %s, data length %s",
+                 l ? addr_str(l->addr) : "?",
+                 ev[4], ev[5], ev[6], ev[7], ev[8], ev[9], ev[10], ev[11], ev[1],
+                 ev[4] & 0x10 ? "yes" : "no", ev[5] & 0x01 ? "yes" : "no",
+                 ev[4] & 0x02 ? "yes" : "no", ev[4] & 0x20 ? "yes" : "no");
         break;
 
     case 0x0C:  /* PHY Update Complete: status, handle, TX PHY, RX PHY (1 = 1M, 2 = 2M, 3 = coded) */
@@ -616,9 +633,28 @@ void le_on_meta(host_t *h, const unsigned char *ev, int len)
         }
         break;
 
-    default:
+    default:    /* OmniPad: one we do not handle, to see it at all */
+        log_line("le: event %#04x (len %d)", ev[0], len);
         break;
     }
+}
+
+/* OmniPad: the replies to the reads ask_link_info makes */
+void le_on_complete(host_t *h, const unsigned char *ev, int len)
+{
+    link_t *l;
+    unsigned op;
+
+    if (len < 8) return;
+    op = le16(ev + 3);
+    if (op != OP_LE_READ_PHY && op != OP_READ_AUTH_PAYLOAD_TO) return;
+    l = le_link_by_handle(h, le16(ev + 6) & 0x0FFF);
+    if (op == OP_LE_READ_PHY && len >= 10)
+        log_line("le pad %s: PHY TX %u, RX %u (1 = 1M, 2 = 2M; status %#04x)",
+                 l ? addr_str(l->addr) : "?", ev[8], ev[9], ev[5]);
+    else if (op == OP_READ_AUTH_PAYLOAD_TO && len >= 10)
+        log_line("le pad %s: authenticated payload timeout %u ms (status %#04x)",
+                 l ? addr_str(l->addr) : "?", le16(ev + 8) * 10, ev[5]);
 }
 
 /* ---- pairing -------------------------------------------------------------- */
@@ -1357,6 +1393,9 @@ static void on_le_signaling(host_t *h, link_t *l, const uint8_t *d, int n)
     uint8_t r[6];
 
     if (n < 4) return;
+    /* OmniPad: logged, a pad's request here changes the link (issue 14) */
+    if (d[0] == 0x12 && n >= 12) log_params(l, "asks over L2CAP for", le16(d + 6), le16(d + 8), le16(d + 10));
+    else log_line("le pad %s: L2CAP signalling %#04x (len %d)", addr_str(l->addr), d[0], n);
     if (d[0] == 0x12 && n >= 12) {              /* connection parameter update request */
         uint8_t p[14];
         r[0] = 0x13;
@@ -1404,6 +1443,21 @@ int le_send_report(host_t *h, link_t *l, const unsigned char *rep, int len)
 }
 
 /* ---- the link's state machine ----------------------------------------------- */
+
+/* OmniPad: once, what the pad and the link do, to read an LE drop by (issue 14). The newer
+ * commands only where the controller lists them. */
+static void ask_link_info(host_t *h, link_t *l)
+{
+    uint8_t p[2];
+
+    if (l->le_s.info_asked) return;
+    l->le_s.info_asked = 1;
+    put16(p, l->handle);
+    send_cmd(h, OP_LE_READ_REMOTE_FEATURES, p, 2);
+    send_cmd(h, OP_READ_REMOTE_VERSION, p, 2);
+    if (h->cmds_ok && (h->cmds[35] & 0x10)) send_cmd(h, OP_LE_READ_PHY, p, 2);
+    if (h->cmds_ok && (h->cmds[32] & 0x10)) send_cmd(h, OP_READ_AUTH_PAYLOAD_TO, p, 2);
+}
 
 void le_step(host_t *h, link_t *l, long now)
 {
@@ -1474,5 +1528,8 @@ void le_step(host_t *h, link_t *l, long now)
         }
         link_ready(h, l);
     }
-    if (l->ready) init_tick(h, l, now);
+    if (l->ready) {
+        init_tick(h, l, now);
+        ask_link_info(h, l);
+    }
 }

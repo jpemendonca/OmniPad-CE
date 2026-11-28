@@ -190,6 +190,7 @@ typedef struct {
     long retry_at;                  /* when to ask again after a cancel, 0 if not */
     long t_smp, t_enc;
     int notes_logged;               /* OmniPad: notifications written to the log so far */
+    int info_asked;                 /* OmniPad: the link's features, version and PHY were asked for */
 
     int gatt;                       /* G_* */
     uint16_t mtu;
@@ -312,6 +313,9 @@ struct host {
     int was_inquiring;              /* OmniPad: the inquiry was running at the last poll */
     long le_turn_until;             /* OmniPad: no new inquiry before this, the LE scan's turn */
     int le_quiet_linked;            /* OmniPad: no LE scan at all while a pad is connected */
+    int le_trace_left;              /* OmniPad: commands and events still logged for the LE link */
+    unsigned char cmds[64];         /* OmniPad: the controller's supported commands */
+    int cmds_ok;
     long t_scan;
     link_t *dhkey_owner;            /* the link a DHKey is being made for */
 
@@ -389,6 +393,7 @@ void db_forget(host_t *h, const unsigned char *addr);
 /* le.c */
 void le_setup(host_t *h);
 void le_on_meta(host_t *h, const unsigned char *ev, int len);
+void le_on_complete(host_t *h, const unsigned char *ev, int len);
 void le_on_frame(host_t *h, link_t *l, unsigned cid, const unsigned char *d, int len);
 void le_on_encryption(host_t *h, link_t *l, int status, int on);
 void le_step(host_t *h, link_t *l, long now);

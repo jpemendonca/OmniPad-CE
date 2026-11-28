@@ -1012,8 +1012,8 @@ static long g_search_round_at;
 
 static void on_disconnect(void *ud, int hs)
 {
-    (void)ud;
     if (hs < 0 || hs >= HOST_MAX_PADS) return;
+    if (ud) op_diag(ud);    /* the transport's counters at the drop itself (issue 14) */
     /* An Xbox Series on a UB500 dropped now and then with reason 0x22 (issue 14). Whether a search
      * round was near the drop tells if it takes radio time from the link. */
     long now = now_ms();
@@ -1054,6 +1054,7 @@ static void run_host(bt_dev_t *d)
     ev.on_state = on_state;
     ev.on_disconnect = on_disconnect;
     ev.on_report = on_report;
+    ev.ud = d;
     for (int i = 0; i < HOST_MAX_PADS; i++) {
         g_bt.pads[i].vslot = -1;
         g_bt.pads[i].jc.mate = -1;
