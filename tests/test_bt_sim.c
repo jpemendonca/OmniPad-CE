@@ -59,6 +59,7 @@ typedef struct {
     unsigned host_ctrl, host_intr;
     /* Xbox */
     int creating, reads, subscribed;
+    int att_reads;          /* Read Requests it got */
     long create_at, stream_at, advert_at;
 } sim_pad;
 
@@ -456,6 +457,7 @@ static void xbox_att(sim_pad *x, const unsigned char *a, int n)
     }
     case 0x0A: {
         unsigned hd = get_le16(a + 1);
+        x->att_reads++;
         r[0] = 0x0B;
         r[1] = hd == 0x23 ? 3 : 1;
         r[2] = hd == 0x23 ? 2 : 1;
@@ -1183,6 +1185,28 @@ static void test_xbox_asksForParams_isAnswered(void)
     host_close(h);
 }
 
+static void test_xbox_setUp_hearsFromUsEvery15s(void)
+{
+    /* arrange: once set up the host sent an Xbox nothing more, and it dropped with 0x22 after half an hour (issue 14) */
+    host_t *h = sim_open(0);
+    store_xbox(h);
+    g_c.xbox.on = 1;
+    run(h, 20000);
+    int x = slot_of_addr(h, XBOX_ADDR);
+    CHECK(x >= 0, "the Xbox has a slot");
+    if (x < 0) { host_close(h); return; }
+    int from = g_c.xbox.att_reads;
+
+    /* act */
+    run(h, 60000);
+
+    /* assert */
+    int got = g_c.xbox.att_reads - from;
+    CHECK(got >= 3 && got <= 5, "a read about every 15 s, got %d in 60 s", got);
+    CHECK(g_c.xbox.streaming, "and it keeps reporting");
+    host_close(h);
+}
+
 static void test_ds4_switchedOffAndOn_comesBack(void)
 {
     /* arrange */
@@ -1269,6 +1293,7 @@ int main(void)
     test_xbox_and_ds4_together_bothPlay();
     test_xbox_asksForParams_isAnswered();
     test_xbox_connected_noSearchTakesTheRadio();
+    test_xbox_setUp_hearsFromUsEvery15s();
     test_ds4_switchedOffAndOn_comesBack();
     test_transport_adapterPulled_isLost();
     test_transport_chipGoesDeaf_isLostInSeconds();

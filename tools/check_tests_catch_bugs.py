@@ -48,6 +48,8 @@ BUGS = [
      'on_acl(h, buf, n);', 'h->last_rx = now_ms() - 21000; on_acl(h, buf, n);'),
     ('the DS4 is never asked for its full report', 'src/bt/host.c',
      'if (l->init_done || !l->prof->init_report) return;', 'return;'),
+    ('an LE pad hears nothing from us once set up: the Xbox drops with 0x22', 'src/bt/le.c',
+     'keep_alive(h, l, now);', ''),
     ('a deaf chip is never given up on', 'src/bt/host.c',
      'if (!h->dead) log_line("controller silent after %d probes: transport lost", h->probes);\n            h->dead = 1;',
      'h->probes = 0;'),

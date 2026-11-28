@@ -92,6 +92,7 @@ enum {
 #define T_ATT_RESEND     1500
 #define ATT_TRIES           4
 #define T_SETUP         30000
+#define T_KEEP_ALIVE    15000   /* OmniPad: a read this often once the pad is set up */
 #define LE_TRACE_LINES    200   /* OmniPad: commands and events logged for each LE link */
 
 /* ---- helpers --------------------------------------------------------------- */
@@ -1314,6 +1315,10 @@ static void on_att_response(host_t *h, link_t *l, const uint8_t *d, int n)
         gatt_go(h, l, G_CCCD);
         break;
 
+    case G_DONE:    /* OmniPad: a keep-alive read */
+        if (err) e->keep_off = 1;
+        break;
+
     default:
         break;
     }
@@ -1459,6 +1464,32 @@ static void ask_link_info(host_t *h, link_t *l)
     if (h->cmds_ok && (h->cmds[32] & 0x10)) send_cmd(h, OP_READ_AUTH_PAYLOAD_TO, p, 2);
 }
 
+/* OmniPad: once set up, the host sent the pad nothing more, and an Xbox Series on a UB500 still
+ * dropped with LL Response Timeout after half an hour, with no search running (issue 14). Empty
+ * link packets carry no MIC, so a pad that wants an authenticated packet now and then (LE Ping)
+ * has to ask the controller for one. A small read every 15 s gives it one. */
+static void keep_alive(host_t *h, link_t *l, long now)
+{
+    le_link *e = &l->le_s;
+    int i;
+
+    if (e->gatt != G_DONE || e->keep_off) return;
+    if (e->req_len) {
+        if (now - e->t_req > 2 * T_KEEP_ALIVE) {
+            log_line("le pad %s: the keep-alive read was not answered, no more", addr_str(l->addr));
+            e->keep_off = 1;
+        }
+        return;
+    }
+    if (now - e->t_keep < T_KEEP_ALIVE) return;
+    i = next_char(e, 0, wants_read);
+    if (i < 0) return;
+    if (!e->t_keep) log_line("le pad %s: reading %#06x every %d s, so the pad hears from us",
+                             addr_str(l->addr), e->ch[i].value, T_KEEP_ALIVE / 1000);
+    e->t_keep = now;
+    read_handle(h, l, e->ch[i].value);
+}
+
 void le_step(host_t *h, link_t *l, long now)
 {
     le_link *e = &l->le_s;
@@ -1531,5 +1562,6 @@ void le_step(host_t *h, link_t *l, long now)
     if (l->ready) {
         init_tick(h, l, now);
         ask_link_info(h, l);
+        keep_alive(h, l, now);
     }
 }

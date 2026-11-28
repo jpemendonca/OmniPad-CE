@@ -191,6 +191,8 @@ typedef struct {
     long t_smp, t_enc;
     int notes_logged;               /* OmniPad: notifications written to the log so far */
     int info_asked;                 /* OmniPad: the link's features, version and PHY were asked for */
+    long t_keep;                    /* OmniPad: when the pad last got a keep-alive read */
+    int keep_off;                   /* OmniPad: the pad refused it: no more */
 
     int gatt;                       /* G_* */
     uint16_t mtu;
