@@ -172,8 +172,8 @@ void le_setup(host_t *h)
 {
     /* LE events: connection complete, advertising report, connection
      * update, remote features, LTK request, ..., P-256 key, DHKey,
-     * enhanced connection complete. */
-    static const uint8_t mask[8] = { 0xFF, 0x03, 0, 0, 0, 0, 0, 0 };
+     * enhanced connection complete; OmniPad: and PHY update complete, logged (issue 14). */
+    static const uint8_t mask[8] = { 0xFF, 0x0B, 0, 0, 0, 0, 0, 0 };
     /* Active scanning (names come in scan responses), 30 ms every 60 ms: OmniPad, half the
      * time is left for calls and the Classic search (see le_poll for the lighter scan). */
     static const uint8_t scan[7] = { 0x01, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00 };
@@ -579,6 +579,10 @@ void le_on_meta(host_t *h, const unsigned char *ev, int len)
 
     case 0x06:  /* Remote Connection Parameter Request */
         on_param_request(h, ev, len);
+        break;
+
+    case 0x0C:  /* PHY Update Complete: status, handle, TX PHY, RX PHY (1 = 1M, 2 = 2M, 3 = coded) */
+        if (len >= 6) log_line("le: PHY update (status %#04x): TX %u, RX %u", ev[1], ev[4], ev[5]);
         break;
 
     case 0x07:  /* Data Length Change: handle, max tx octets, tx time, max rx octets, rx time */
