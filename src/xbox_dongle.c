@@ -5,6 +5,7 @@
 #include "pad_types.h"
 #include "log.h"
 #include "rest.h"
+#include "ui_text.h"
 #include "util.h"
 
 #include <stdio.h>
@@ -27,6 +28,7 @@
 #define XB_PAIRING_MS       30000
 #define XB_MAX_CLIENTS      16
 #define XB_FW_MAX           (128 * 1024)
+#define XB_USB_RESETS       2          /* tries to revive a stuck adapter before asking for a replug */
 
 /* Endpoints of the MT76 interface, as xone uses them */
 #define XB_EP_OUT       0x04
@@ -272,6 +274,8 @@ typedef struct {
     int      gone;
     unsigned io_errors, rx_dropped, rx_count;
     int      out_failures;          /* bulk writes failed in a row */
+    int      stuck;                 /* the chip stopped taking writes */
+    int      no_firmware;
 
     uint8_t  addr[6];
     xb_channel_t channels[XB_NUM_CHANNELS];
@@ -293,6 +297,7 @@ static struct {
     char            done[32];       /* adapter that failed to start; retried after it is replugged */
     uint32_t        done_ids;
     uint32_t        logged_ids[6][21];
+    int             resets;         /* USB resets tried since the adapter last started */
 } g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER };
 
 static xb_dev_t g_dev;
@@ -459,6 +464,7 @@ static int bulk_out(xb_dev_t *d, int len)
         /* A chip that stopped taking writes only comes back after a firmware reset (PS5, 29 Nov) */
         if (++d->out_failures >= 5) {
             log_line("xbox: the adapter stopped taking writes, restarting it");
+            d->stuck = 1;
             d->gone = 1;
         }
         return 0;
@@ -631,6 +637,7 @@ static int load_firmware(xb_dev_t *d)
     long size = read_firmware_file(&path);
     if (size < 0) {
         log_line("xbox: FW_ACC_00U.bin not found; copy it from a Windows PC to %s", k_fw_paths[0]);
+        d->no_firmware = 1;
         return 0;
     }
     if (size < 32) {
@@ -1332,6 +1339,32 @@ static void check_done_unplugged(void)
     }
 }
 
+static int same_dongle(const xb_dev_t *d)
+{
+    int fd = open(d->path, O_RDWR | O_NONBLOCK);
+    struct usb_device_descriptor dd;
+    int same = fd >= 0 && ioctl(fd, USB_GET_DEVICE_DESC, &dd) == 0 &&
+               UGETW(dd.idVendor) == d->vid && UGETW(dd.idProduct) == d->pid;
+    if (fd >= 0) close(fd);
+    return same;
+}
+
+/* A USB reset, as xone does on every probe: a chip that stopped taking writes kept failing after a
+ * firmware reset and only came back when replugged (PS5, 29 Nov) */
+static int usb_reset(const char *path)
+{
+    int fd = open(path, O_RDWR | O_NONBLOCK);
+    if (fd < 0) return 0;
+    int zero = 0;
+    rest_hold_gaps(120000);
+    int ok = ioctl(fd, USB_DEVICEENUMERATE, &zero) == 0;
+    rest_hold_gaps(3000);
+    if (ok) log_line("xbox: adapter reset over USB (%s)", path);
+    else log_line("xbox: USB reset of %s failed (%s)", path, strerror(errno));
+    close(fd);
+    return ok;
+}
+
 static void run(xb_dev_t *d)
 {
     log_line("xbox: adapter ready; press its button, then the pair button on the pad");
@@ -1374,15 +1407,27 @@ static void *xb_worker(void *arg)
         pthread_mutex_unlock(&g_xb.lock);
 
         int started = xb_open(d) && load_firmware(d) && init_radio(d);
-        if (started) run(d);
-        else log_line("xbox: adapter did not start");
-        int failed = !started;
+        if (started) {
+            g_xb.resets = 0;
+            run(d);
+        } else {
+            log_line("xbox: adapter did not start");
+        }
         xb_close(d);
 
         pthread_mutex_lock(&g_xb.lock);
         g_xb.owned[0] = 0;
         pthread_mutex_unlock(&g_xb.lock);
-        if (failed) {
+        if (g_xb.stop) break;
+        if ((!started || d->stuck) && !d->no_firmware && g_xb.resets < XB_USB_RESETS && same_dongle(d)) {
+            g_xb.resets++;
+            if (usb_reset(d->path)) {
+                sleep_ms(3000);
+                continue;
+            }
+        }
+        if (!started) {
+            notify_ps5("%s", ui_text(d->no_firmware ? UI_XB_NO_FIRMWARE : UI_XB_NO_START));
             snprintf(g_xb.done, sizeof(g_xb.done), "%s", d->path);
             g_xb.done_ids = (uint32_t)d->vid << 16 | d->pid;
         }
