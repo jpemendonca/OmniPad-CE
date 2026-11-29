@@ -47,6 +47,43 @@ static int parse_dragonrise(const uint8_t *data, size_t len, pad_state_t *st)
     return 1;
 }
 
+/* Thrustmaster T248X in PC mode (044f:b696), from its HID report descriptor (issue 17, report KUTN):
+ * report 0x07, then the wheel X in 16 bits, three pedal axes in 10 bits each (Y, Rz, slider, 16 bits
+ * apiece), six 8-bit axes it declares, 26 buttons in 4 bytes, and the hat in the low nibble of the
+ * last byte. Which pedal is which and the button order are not known yet: the first guess is
+ * throttle on Y, brake on Rz, clutch on the slider (not used), and Xbox order for the buttons.
+ * Pedals that rest at the top of their range are read inverted: the first report shows which. */
+#define T248X_REPORT 20
+
+static int parse_t248x(const uint8_t *data, size_t len, pad_state_t *st)
+{
+    static const uint32_t k_buttons[11] = { PAD_BTN_CROSS, PAD_BTN_CIRCLE, PAD_BTN_SQUARE, PAD_BTN_TRIANGLE,
+                                            PAD_BTN_L1, PAD_BTN_R1, PAD_BTN_SHARE, PAD_BTN_OPTIONS,
+                                            PAD_BTN_L3, PAD_BTN_R3, PAD_BTN_PS };
+    static const uint32_t k_hat[8] = { PAD_DPAD_UP, PAD_DPAD_UP | PAD_DPAD_RIGHT, PAD_DPAD_RIGHT,
+                                       PAD_DPAD_DOWN | PAD_DPAD_RIGHT, PAD_DPAD_DOWN,
+                                       PAD_DPAD_DOWN | PAD_DPAD_LEFT, PAD_DPAD_LEFT, PAD_DPAD_UP | PAD_DPAD_LEFT };
+    static int s_inverted = -1;     /* pedals at rest high: learnt from the first report */
+
+    if (len < T248X_REPORT || data[0] != 0x07) return len > 0 && data[0] != 0x07 ? PAD_PARSE_STATUS : 0;
+    unsigned wheel = (unsigned)data[1] | (unsigned)data[2] << 8;
+    unsigned throttle = ((unsigned)data[3] | (unsigned)data[4] << 8) & 0x3ff;
+    unsigned brake = ((unsigned)data[5] | (unsigned)data[6] << 8) & 0x3ff;
+    if (s_inverted < 0) s_inverted = throttle > 512 && brake > 512;
+    if (s_inverted) {
+        throttle = 0x3ff - throttle;
+        brake = 0x3ff - brake;
+    }
+    pad_state_neutral(st);
+    st->lx = (uint8_t)(wheel >> 8);
+    st->r2 = (uint8_t)(throttle >> 2);
+    st->l2 = (uint8_t)(brake >> 2);
+    uint32_t b = (uint32_t)data[15] | (uint32_t)data[16] << 8 | (uint32_t)data[17] << 16 | (uint32_t)data[18] << 24;
+    for (int i = 0; i < 11; i++) if (b & (1u << i)) st->buttons |= k_buttons[i];
+    if ((data[19] & 0x0f) < 8) st->buttons |= k_hat[data[19] & 0x0f];
+    return 1;
+}
+
 /* PS3 arcade sticks have no report id: two bytes of buttons, the hat (8 = centred), four stick bytes.
  * The generic layout read the centred hat as a stick and its bytes as held buttons (report BVUV). */
 static int parse_ps3_stick(const uint8_t *data, size_t len, pad_state_t *st)
@@ -133,6 +170,8 @@ static const pad_driver_t k_drivers[] = {
     /* Generic PC HID pads (DragonRise, Betop, Retro-Bit, Mayflash, PDP...). Not SteelSeries or Razer:
      * they also make headsets, and an Arctis Nova Pro (1038:12cd) was taken as a pad (issue 7). */
     { 0x0079, 0x0006, "DragonRise Gamepad / Arcade",   CTRL_GENERIC_HID, WIRED, 0, 0, parse_dragonrise, NULL },
+    /* Racing wheels in their PC mode. Its Xbox mode (044f:b69a) speaks GIP and is not read yet. */
+    { 0x044f, 0xb696, "Thrustmaster T248X (PC mode)",  CTRL_GENERIC_HID, WIRED, 0, 0, parse_t248x, NULL },
     { 0x0079, 0, "Generic USB HID Gamepad", CTRL_GENERIC_HID, WIRED, 0, 0, NULL, NULL },
     { 0x0810, 0, "Generic USB HID Gamepad", CTRL_GENERIC_HID, WIRED, 0, 0, NULL, NULL },
     { 0x11ff, 0, "Generic USB HID Gamepad", CTRL_GENERIC_HID, WIRED, 0, 0, NULL, NULL },

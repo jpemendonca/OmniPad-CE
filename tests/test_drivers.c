@@ -62,6 +62,7 @@ static const expect_t k_expect[] = {
     { 0x2dc8, 0x3109, 1, "XInput Compatible Controller",   CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, PADDRV_XINPUT_LED_OUT, 0 },
     { 0x0079, 0x0006, 0, "DragonRise Gamepad / Arcade",    CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x0079, 0x0011, 0, "Generic USB HID Gamepad",        CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
+    { 0x044f, 0xb696, 0, "Thrustmaster T248X (PC mode)",   CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0xbeef, 0x0001, 1, "XInput Compatible Controller",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
 };
 
@@ -455,6 +456,75 @@ static void test_dragonrise_buttonsAndHat_areRead(void)
     CHECK(hat == PAD_DPAD_RIGHT, "hat right, got 0x%08x", hat);
 }
 
+/* ---- Thrustmaster T248X in PC mode (issue 17): report 0x07 laid out from its descriptor (KUTN) ---- */
+
+/* id, wheel, Y, Rz, slider, six 8-bit axes, four button bytes, hat (0x0f: centred) */
+#define T248_REPORT(wheel, y, rz, b0, hat) "07 " wheel " " y " " rz " 00 00  00 00 00 00 00 00  " b0 " 00 00 00 " hat
+
+static int parse_t248(const char *hex, pad_state_t *st)
+{
+    uint8_t buf[64];
+    size_t len = parse_hex(hex, buf, sizeof(buf));
+    pad_state_neutral(st);
+    return pad_driver_parse(pad_driver_lookup(0x044f, 0xb696), buf, len, st);
+}
+
+static void test_t248x_atRest_isCentredAndReleased(void)
+{
+    /* arrange: the first report also tells the parser the pedals rest low */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_t248(T248_REPORT("00 80", "00 00", "00 00", "00", "0f"), &st);
+
+    /* assert */
+    CHECK(parsed == 1, "a report 0x07 is input");
+    CHECK(st.lx == 128 && st.buttons == 0, "wheel centred and nothing held, got lx %d, 0x%08x", st.lx, st.buttons);
+    CHECK(st.l2 == 0 && st.r2 == 0, "pedals released, got %d %d", st.l2, st.r2);
+}
+
+static void test_t248x_wheelAndPedals_areRead(void)
+{
+    /* arrange */
+    pad_state_t st;
+
+    /* act: full left with the throttle down, then full right with the brake half down */
+    parse_t248(T248_REPORT("00 00", "ff 03", "00 00", "00", "0f"), &st);
+    pad_state_t left = st;
+    parse_t248(T248_REPORT("ff ff", "00 00", "00 02", "00", "0f"), &st);
+
+    /* assert */
+    CHECK(left.lx == 0 && left.r2 == 255 && left.l2 == 0, "left and throttle, got lx %d r2 %d l2 %d", left.lx, left.r2, left.l2);
+    CHECK(st.lx == 255 && st.l2 == 128 && st.r2 == 0, "right and half brake, got lx %d l2 %d r2 %d", st.lx, st.l2, st.r2);
+}
+
+static void test_t248x_buttonsAndHat_areRead(void)
+{
+    /* arrange */
+    pad_state_t st;
+
+    /* act: button 1, then the hat right */
+    parse_t248(T248_REPORT("00 80", "00 00", "00 00", "01", "0f"), &st);
+    uint32_t b1 = st.buttons;
+    parse_t248(T248_REPORT("00 80", "00 00", "00 00", "00", "02"), &st);
+
+    /* assert */
+    CHECK(b1 == PAD_BTN_CROSS, "button 1 is cross, got 0x%08x", b1);
+    CHECK(st.buttons == PAD_DPAD_RIGHT, "hat right, got 0x%08x", st.buttons);
+}
+
+static void test_t248x_otherReport_isStatus(void)
+{
+    /* arrange: its vendor report 0x02 carries no input */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_t248("02 00 00 00 00 00 00 00", &st);
+
+    /* assert */
+    CHECK(parsed == PAD_PARSE_STATUS, "not input and not unknown, got %d", parsed);
+}
+
 static void test_dragonrise_severalReports_readsTheLast(void)
 {
     /* arrange: the PS5 handed over 64 bytes, eight reports in a row */
@@ -480,6 +550,10 @@ int main(void)
     test_dragonrise_stickLeft_isRead();
     test_dragonrise_buttonsAndHat_areRead();
     test_dragonrise_severalReports_readsTheLast();
+    test_t248x_atRest_isCentredAndReleased();
+    test_t248x_wheelAndPedals_areRead();
+    test_t248x_buttonsAndHat_areRead();
+    test_t248x_otherReport_isStatus();
     test_gip_statusPacket_isNotInput();
     test_gip_input_stillDecoded();
     test_gip_guide_pressAndRelease();
