@@ -38,6 +38,8 @@ extern int32_t scePadSetProcessPrivilege(int32_t privilege);
 extern int32_t scePadVirtualDeviceAddDevice(void *param, int32_t deviceType);
 extern int32_t scePadVirtualDeviceInsertData(int32_t handle, const void *data);
 extern int32_t scePadVirtualDeviceDeleteDevice(int32_t handle);
+/* Fills 64 bytes with what the system set on a virtual pad (libScePad +0xae40, ioctl 0x80684830) */
+extern int32_t scePadVirtualDeviceGetRemoteSetting(int32_t handle, void *out);
 extern uint64_t sceKernelGetProcessTime(void);
 #endif
 
@@ -964,6 +966,42 @@ uint32_t vpad_take_raw_seen(int slot)
     g_slots[slot].raw_buttons_seen = 0;
     pthread_mutex_unlock(&g_vpad_mutex);
     return seen;
+}
+
+int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small)
+{
+    if (slot < 0 || slot >= MAX_SLOTS || !large || !small) return 0;
+    pthread_mutex_lock(&g_vpad_mutex);
+    int32_t handle = g_slots[slot].status == VP_READY ? g_slots[slot].handle : -1;
+    pthread_mutex_unlock(&g_vpad_mutex);
+    if (handle <= 0) return 0;
+#ifdef __PROSPERO__
+    /* Layout read from the disassembly of FW 11.40: bytes 3-4 look like the two motors, 5-7 the light
+     * bar, 9-32 the trigger effect. Not yet seen on the PS5: every change is logged until it is. */
+    static uint8_t seen[MAX_SLOTS][64];
+    static int logged[MAX_SLOTS];
+    uint8_t r[64] = { 0 };
+    int ret = scePadVirtualDeviceGetRemoteSetting(handle, r);
+    if (ret != 0) {
+        if (logged[slot] < 3) {
+            logged[slot]++;
+            log_line("vpad: slot %d GetRemoteSetting(%d) -> 0x%08x", slot, handle, (unsigned)ret);
+        }
+        return 0;
+    }
+    if (memcmp(seen[slot], r, sizeof(r)) != 0 && logged[slot] < 200) {
+        memcpy(seen[slot], r, sizeof(r));
+        logged[slot]++;
+        char hex[64 * 2 + 1];
+        for (int i = 0; i < 64; i++) snprintf(hex + i * 2, 3, "%02x", r[i]);
+        log_line("vpad: slot %d remote setting %s", slot, hex);
+    }
+    *large = r[3];
+    *small = r[4];
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 void vpad_get_slot_info(int slot, vpad_slot_info_t *out)

@@ -205,7 +205,7 @@ enum { CLIENT_PAIR_REQ = 0x01, CLIENT_PAIR_RESP = 0x02, CLIENT_ENABLE_ENCRYPTION
 
 /* GIP */
 enum { GIP_ACK = 0x01, GIP_ANNOUNCE = 0x02, GIP_STATUS = 0x03, GIP_POWER = 0x05, GIP_GUIDE = 0x07,
-       GIP_LED = 0x0a, GIP_INPUT = 0x20 };
+       GIP_RUMBLE = 0x09, GIP_LED = 0x0a, GIP_INPUT = 0x20 };
 #define GIP_OPT_ACK_REQ     0x10
 #define GIP_OPT_INTERNAL    0x20
 
@@ -250,6 +250,7 @@ typedef struct {
     const pad_driver_t *drv;    /* its model's USB driver: the 48-byte report is the same over the adapter (PS5, 29 Nov) */
     uint8_t     battery, battery_known, charging;
     long        slot_wait_logged;
+    uint8_t     rumble[2];      /* motor levels last sent, 0-100 */
 } xb_client_t;
 
 typedef struct {
@@ -1018,6 +1019,21 @@ static void publish(xb_client_t *c)
     vpad_update(c->vslot, &s);
 }
 
+/* Passes the game's vibration on to each pad. The packet is xone's gip_send_rumble: all four motors,
+ * triggers off, magnitudes 0-100, held until the next one. */
+static void forward_rumble(xb_dev_t *d)
+{
+    for (int i = 0; i < XB_MAX_CLIENTS; i++) {
+        xb_client_t *c = &d->clients[i];
+        uint8_t large, small;
+        if (!c->used || c->vslot < 0 || !vpad_get_rumble(c->vslot, &large, &small)) continue;
+        uint8_t m[2] = { (uint8_t)(large * 100 / 255), (uint8_t)(small * 100 / 255) };
+        if (m[0] == c->rumble[0] && m[1] == c->rumble[1]) continue;
+        uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, 0, 0, m[0], m[1], 0xff, 0x00, 0xeb };
+        if (send_gip(d, i + 1, gip, (int)sizeof(gip))) memcpy(c->rumble, m, 2);
+    }
+}
+
 static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
 {
     if (wcid < 1 || wcid > XB_MAX_CLIENTS || !d->clients[wcid - 1].used || len < 4) return;
@@ -1369,7 +1385,7 @@ static void run(xb_dev_t *d)
 {
     log_line("xbox: adapter ready; press its button, then the pair button on the pad");
     set_led(d, LED_OFF);
-    long stats_at = now_ms();
+    long stats_at = now_ms(), rumble_at = 0;
     while (!g_xb.stop && !d->gone) {
         if (pump(d, 10) < 0) break;
         while (d->rxq_count && !d->gone) {
@@ -1379,6 +1395,10 @@ static void run(xb_dev_t *d)
             process_packet(d, p->data, p->len);
         }
         long now = now_ms();
+        if (now - rumble_at >= 20) {
+            rumble_at = now;
+            forward_rumble(d);
+        }
         if (d->pairing && now > d->pairing_until) toggle_pairing(d, 0);
         if (now - stats_at > 60000) {
             stats_at = now;

@@ -42,6 +42,8 @@ void vpad_update(int slot, const pad_state_t *st);
 /* Buttons pressed since the last call, before the rules of remap.c: a quick tap can fall between
  * two reads of the dashboard, which needs it to map buttons. */
 uint32_t vpad_take_raw_seen(int slot);
+/* The game's motor levels on a ready slot (0-255 each); 0 if none can be read */
+int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small);
 void vpad_get_slot_info(int slot, vpad_slot_info_t *out);
 void vpad_press_ps_button(int slot);
 int vpad_rebind_user(int slot, int32_t user_id);
