@@ -1051,6 +1051,8 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
             c->battery = levels[g[4] & 0x03];
             c->charging = ((g[4] >> 2) & 0x03) == 0;
             c->battery_known = 1;
+            /* The dashboard showed a new level only after the next button press (PS5, 29 Nov) */
+            if (c->announced) publish(c);
         }
         break;
     case GIP_GUIDE:
