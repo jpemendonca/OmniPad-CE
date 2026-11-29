@@ -53,3 +53,9 @@ The controller glyph in `assets/launcher/icon0.png`, in `assets/icon128.png` (th
 ## Bluetooth host
 
 `src/bt/` comes from AnyPad-PS5 (GPL-3.0-or-later). See [src/bt/README.md](../src/bt/README.md).
+
+## Xbox Wireless Adapter driver
+
+`src/xbox_dongle.c` ports the adapter's bring-up and pairing from [xone](https://github.com/medusalix/xone) (`transport/mt76.c`, `transport/dongle.c`, `transport/mt76_defs.h`), Copyright (C) 2021 Severin von Wnuck-Lipinski, GPL-2.0-or-later. Its register definitions come from the Linux mt76 driver by Felix Fietkau, Lorenzo Bianconi and Stanislaw Gruszka. The GIP handshake follows [xow](https://github.com/medusalix/xow) by the same author, GPL-2.0-or-later. OmniPad uses them under GPL-3.0.
+
+The adapter firmware, `FW_ACC_00U.bin`, is Microsoft's and is not part of OmniPad. Users copy it to the console from their own Windows driver package.

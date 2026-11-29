@@ -26,6 +26,11 @@ Depois de iniciar, confira o aviso no canto da tela: **"OmniPad ... ativo"**. El
   2. Coloque o controle em pareamento. No DS4, segure **Share + PS** até a luz piscar rápido. No Xbox, segure o botão de parear, em cima do controle, até o logo piscar rápido.
   3. Em alguns segundos ele conecta. Da próxima vez, é só ligar o controle: **PS** no DS4, o botão **Xbox** no Xbox.
 
+- **Adaptador sem fio Xbox da Microsoft (o "dongle" do Xbox):**
+  1. Uma vez só: copie o arquivo `FW_ACC_00U.bin` pro PS5, em `/data/anypad/` (por FTP ou gerenciador de arquivos) ou na raiz de um pendrive plugado no PS5. Num PC Windows que já usou o adaptador, ele fica em `C:\Windows\System32\DriverStore\FileRepository\mt7612us.inf_amd64_*\`. O OmniPad não pode vir com esse arquivo.
+  2. Plugue o adaptador no PS5.
+  3. Aperte o botão do adaptador (a luz pisca) e segure o botão de parear do controle até ele conectar. Um controle já pareado antes conecta só de ligar.
+
 - **Joy-Cons originais da Nintendo (sempre os dois juntos, como um controle só):**
   1. Segure o botão de sincronizar de um deles até aparecer o aviso pedindo o outro.
   2. Segure o botão de sincronizar do outro até conectar. Aí abre a tela de perfil.
@@ -60,6 +65,7 @@ Ninguém precisa fazer isso: o controle já funciona como está. Se o seu não t
 | GameSir G7, G7 SE ou G7 Pro não responde, ou os analógicos se mexem sozinhos | Esses controles mudam de identidade conforme o modo. Coloque no **modo PS4**: nele o PS5 vê um DualShock 4, e funciona. Como trocar o modo está no manual ou no app da GameSir. |
 | Adaptador Bluetooth não aparece no painel | Tire e plugue de novo. Adaptadores Realtek que não sejam RTL8761B ainda não funcionam. |
 | Segundo controle não conecta num adaptador genérico, ou com um Xbox Series conectado | Com um controle já conectado, os genéricos "CSR 4.0" não procuram sozinhos, e nenhum adaptador procura enquanto um Xbox Series estiver conectado. Toque em **Parear controle** no painel e coloque o controle em pareamento. Isso pode travar esse chip e derrubar os controles: se o aviso pedir, tire e plugue o adaptador. Pra usar dois controles Bluetooth, prefira um adaptador com chip RTL8761B, como o TP-Link UB500. |
+| Aviso de que falta o FW_ACC_00U.bin | Copie o arquivo pra `/data/anypad/` ou pra raiz de um pendrive e plugue o adaptador Xbox de novo. |
 | O DS4 não conecta por Bluetooth | Coloque em pareamento (**Share + PS**, luz piscando rápido) com o adaptador já plugado. |
 | O DS4 pareado não volta só com PS | Coloque em pareamento de novo. Ele conecta e fica salvo outra vez. |
 | Depois do repouso, o controle pede o perfil de novo | É o esperado. No repouso o OmniPad solta os controles, como o PS5 faz com o DualSense. Uns 10 segundos depois de acordar, os controles USB voltam pedindo o perfil. Os controles Bluetooth voltam quando você aperta PS. |

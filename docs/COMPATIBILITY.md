@@ -26,6 +26,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **Machenike G5 Pro / G5 Pro Max SE** | 2.4GHz USB Dongle or USB-C Cable | 🟢 **Verified on PS5 Hardware** | Fully tested & verified in real 3-player gameplay on FW 13.60. Instant plug & play. |
 | **ShanWan 2.4G Gamepad** | 2.4GHz USB Dongle (`1a34:f517`) | 🟢 **Verified on PS5 Hardware** | Dongle shared with Machenike; dispatches via native XInput report parser. |
 | **Microsoft Xbox Series X\|S** | USB-C Cable (`045e:0b12`) | 🟢 **Verified on PS5 Hardware (community)** | Decodes GIP input reports (`0x20`). On this cable, Share acts as the touchpad and can be changed with Map buttons. Also works over Bluetooth, see section 3. |
+| **Microsoft Xbox Series X\|S** | Xbox Wireless Adapter (`045e:02e6`) | 🟢 **Verified on PS5 Hardware** | FW 11.40, two pads at once. Needs `FW_ACC_00U.bin` copied to the console (see the README). The 48-byte GIP report is the same as on the cable: Share acts as the touchpad. Battery shown. No rumble yet. |
 | **Microsoft Xbox One** | Micro-USB Cable | 🟢 **Verified on PS5 Hardware (community)** | Same GIP decoder as the Series pad. A user confirmed it working on a cable (29 Nov). |
 | **Microsoft Xbox 360 Controller** | Wired USB Cable (`045e:028e`) | 🟡 **Experimental (Spec-Implemented)** | Standard XInput report parser and periodic LED keepalive implemented. |
 | **Sony DualShock 4** | Micro-USB Cable (`054c:05c4`/`09cc`) | 🟢 **Verified on PS5 Hardware (community)** | Verified with a CUH-ZCT1 (`054c:05c4`): 64-byte HID reports at 250Hz, buttons and sticks mapped correctly. `09cc` (CUH-ZCT2) not yet tested. Also works over Bluetooth, see section 3. |
@@ -55,9 +56,6 @@ Because Xbox controllers are among the most popular third-party controllers in t
 1. **Direct Wireless Bluetooth to the PS5:**
    - Modern Xbox One (Model 1708) and Xbox Series X\|S (Model 1914) controllers transmit over **Bluetooth Low Energy (BLE)** using Microsoft's implementation of the **Security Manager Protocol (SMP)** with AES-128 cryptographic pairing.
    - OmniPad never uses the console's internal radio. Over Bluetooth, an Xbox pad reaches OmniPad through a separate USB Bluetooth adapter (section 3). This is verified with a Series pad.
-2. **Official "Xbox Wireless Adapter for Windows" (Microsoft USB Dongle):**
-   - The official Microsoft wireless dongle uses a proprietary 2.4GHz Wi-Fi Direct radio protocol requiring complex kernel drivers (such as `xone` / `mt7612u` on Linux).
-   - This dongle is **NOT supported** by OmniPad or FreeBSD/ProsperoOS.
 
 ### ✅ What DOES Work:
 1. **Direct Wired USB-C / Micro-USB Cable:**
@@ -68,6 +66,9 @@ Because Xbox controllers are among the most popular third-party controllers in t
    - Plug the 8BitDo Wireless USB Adapter 2 into the PS5.
    - Pair your Xbox controller directly to the 8BitDo adapter by holding the pairing button on both devices.
    - The 8BitDo adapter acts as an active hardware bridge, translating Xbox inputs into USB signals that OmniPad recognizes instantly.
+3. **Official "Xbox Wireless Adapter for Windows" (Microsoft USB Dongle):**
+   - The adapter is a MediaTek MT7612U radio running Microsoft's firmware. OmniPad uploads that firmware (`FW_ACC_00U.bin`, copied to the console by the user), brings the radio up and speaks GIP to the pads, as the `xone` Linux driver does.
+   - Press the adapter's button, then hold the pad's pair button. Pads paired before connect when switched on.
 
 ---
 

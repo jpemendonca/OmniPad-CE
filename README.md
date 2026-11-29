@@ -36,6 +36,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Joy-Con through an 8BitDo USB Wireless Adapter 2 | USB adapter | ❌ Not supported: connect Joy-Cons over Bluetooth |
 | Xbox Series X\|S | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | Xbox Series X\|S | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, and confirmed by the community on a TP-Link UB500 |
+| Xbox Series X\|S | Microsoft Xbox Wireless Adapter (`045e:02e6`), see below | ✅ Tested on a PS5, FW 11.40, two pads at once |
 | Xbox One | USB cable | ✅ Confirmed by the community |
 | Xbox 360, DualShock 3, Switch Pro, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
 | Nintendo Joy-Con (original), always the two together as one controller | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community |
@@ -45,7 +46,7 @@ The official DualSense stays player 1 on the console's own radio. OmniPad never 
 
 **Controllers with several modes** (GameSir G7, G7 SE, G7 Pro and others) show up on USB as a different controller in each mode, and OmniPad picks how to read them by that. In PS4 mode they show up as a DualShock 4 and work. In Xbox or PC mode they may not: switch to PS4 mode (see the controller's manual or app for how).
 
-Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
+Not supported: adaptive triggers and haptics on non-DualSense pads, and the touchpad as a surface (it works as a single click).
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
@@ -84,6 +85,18 @@ The PS5 has only one Bluetooth radio, and the DualSense needs it. Sharing it wit
 For more than one Bluetooth pad, prefer an RTL8761B adapter. The adapter can stay plugged in all the time. While no Bluetooth controller is connected, OmniPad keeps searching for pads in pairing mode. Once one is connected, it only takes a quick look every 20 seconds. It does not look at all while an Xbox Series controller is connected, nor on CSR8510 clones: use **Pair controller** in the dashboard for a second pad there.
 
 ---
+
+## Xbox Wireless Adapter
+
+Microsoft's own USB adapter for Xbox controllers works too. Up to three Xbox pads connect to it, each as its own player. Tested with the original adapter (`045e:02e6`); the slim model (`045e:02fe`) and the ones built into PCs use the same driver.
+
+The adapter runs firmware that Windows uploads to it, and OmniPad can't ship that file. Copy it to the console once:
+
+1. Get `FW_ACC_00U.bin`. On a Windows PC that has used the adapter, it is in `C:\Windows\System32\DriverStore\FileRepository\mt7612us.inf_amd64_*\`. Otherwise, take it from Microsoft's driver package, as [xone's firmware script](https://github.com/medusalix/xone/blob/master/install/firmware.sh) does.
+2. Copy it to `/data/anypad/FW_ACC_00U.bin` on the PS5 with any FTP or file manager payload, or to the root of a USB drive plugged into the PS5.
+3. Plug in the adapter. To pair a pad, press the adapter's button (its light blinks), then hold the pair button on the pad. A pad paired before, on Windows or on the PS5, connects when you turn it on.
+
+If the file is missing, a notification says so. Over the adapter, Share is the touchpad, as on the cable, and the dashboard shows the battery. No rumble and no headset audio yet.
 
 ## Mapping buttons (optional)
 
@@ -141,6 +154,7 @@ OmniPad is GPL-3.0. It builds on:
 - **sinfiltros:** [AnyPad-PS5](https://github.com/sinfiltros/AnyPad-PS5). The Bluetooth host in `src/bt/` comes from it, through the BearTS fork and upstream pull request 18. See [src/bt/README.md](src/bt/README.md).
 - **StonedModder / a-ddr:** [PoorDS4](https://github.com/a-ddr/PoorDS4) and Ghostcontrol, for USB HID parsing.
 - **MegaCadeDev:** [YetAnotherControllerEnabler](https://github.com/MegaCadeDev/YetAnotherControllerEnabler), for the profile screen work in `SceShellUI`.
+- **medusalix:** [xone](https://github.com/medusalix/xone) and [xow](https://github.com/medusalix/xow). The Xbox Wireless Adapter driver in `src/xbox_dongle.c` is a port of xone's. See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 - **The ps5-payload-sdk, kstuff and etaHEN teams.**
 
 The released ELF carries Realtek's RTL8761BU Bluetooth firmware from linux-firmware. Realtek's licence allows that; its notice is in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

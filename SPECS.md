@@ -24,6 +24,7 @@ One process, with these threads:
 |---|---|---|
 | main | `main.c` | 250 Hz loop: `vpad_poll` (slot state machine, input injection), `usb_hotplug_poll` (scan), `tcp_stream_poll`, stop flag |
 | USB readers | `usb_hotplug.c` | One per claimed USB pad. Keeps one IN transfer queued, parses through its driver, calls `vpad_update` |
+| Xbox adapter | `xbox_dongle.c` | Scans every 2 s for an Xbox Wireless Adapter, uploads its firmware, brings the radio up, pairs pads and maps them to slots |
 | Bluetooth worker | `bt_adapter.c` | Scans every 2 s for an adapter, brings it up, runs the host (`src/bt/host.c`) with `host_poll` every 10 ms, maps host pads to slots |
 | web | `web.c` | HTTP server for the dashboard and API |
 
@@ -32,6 +33,7 @@ Shared state goes through `ps5_vpad.c` (`g_vpad_mutex`) and small mutex-guarded 
 ### Controllers
 
 - USB: `pad_drivers.c` holds one entry per model: VID:PID, name, connection type, idle-release time, flags (`PADDRV_GIP`, `PADDRV_X360_KEEPALIVE`, `PADDRV_XINPUT_LED_OUT`) and parser. Pads with an XInput interface and no exact entry get a class driver. A new USB pad is a new table entry, not a change to shared code.
+- Xbox Wireless Adapter: `xbox_dongle.c`, ported from xone. The firmware comes from the user (`/data/anypad/FW_ACC_00U.bin` or a USB drive root). Each pad's GIP input goes through the USB driver of its model (`pad_driver_lookup` on the vid:pid it announces), since the report is the same as on the cable. A chip that stops taking writes gets a USB reset, up to twice, before the user is told.
 - Bluetooth: the host's profiles (`src/bt/bt_profiles.c`, `generic.c`) cover DualShock 4, DualSense, Switch Pro, single Joy-Cons, Wii U Pro and generic HID. A pad connects in one of two ways. In pairing mode, it is found by the background search or the Pair button. Once paired, it calls the adapter itself when PS is pressed.
 - Joy-Cons: OmniPad takes them only as a pair, in `bt_adapter.c`, with the mapping in `joycon_join.c`. One alone gets no slot, so the console opens no profile screen, and a notification asks for the other. Once the pair's slot is live, a notification says to confirm the profile with B, since A is Circle. It stays in its default report (`profile_joycon_quiet`) and does not count as connected for the background search: on a CSR clone the commands that set up a second link hung while a Joy-Con streamed, and did not with nothing streaming (2026-11-08). When the other connects, the pair takes one slot as model `057e:2008`, and both start their full report. When one leaves, the slot goes and the other waits again. The notification asks for the sync button because a right Joy-Con that called back on a button press hung up 200 ms after encryption, 3 of 3 times, while pairing always worked. Motion is not sent yet.
 
@@ -117,6 +119,12 @@ There are none. No `.env`, keys or accounts. The only external input is the Real
 GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
 
 ## Decisions
+
+- **2026-11-29: Xbox Wireless Adapter support** (`xbox_dongle.c`). It runs in userland over `/dev/ugen`, like the Bluetooth adapter. Four things were learned on the PS5 (FW 11.40, adapter `045e:02e6`, Series pad firmware 5.22):
+  - The TXWI length of a pad's data frame leaves out the 2 pad bytes the chip strips. With them, the pad dropped 1.5 s after it announced.
+  - A pad that associates again keeps its WCID. Removing and adding it on every request hung the chip's bulk endpoint, and only a replug brought it back.
+  - The wireless report of a Series pad is the 48-byte USB one, so its USB driver decodes it, Share included.
+  - Pads paired on Windows connect without pairing again: the adapter's address comes from its EFUSE.
 
 - **2026-11-08: a Switch-mode USB device starts on its reader thread** (`PADDRV_SLOW_START`). An 8BitDo adapter in that mode took 15 s to answer the handshake, which stopped the main loop, read as rest mode and released every pad. Other drivers keep their start-up path.
 - **2026-11-08: SteelSeries and Razer are no longer pads by vendor.** A SteelSeries headset was taken as a controller. XInput pads of these brands still match through their interface descriptor.

@@ -101,6 +101,7 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 | `src/bt_adapter.c` | OmniPad's own USB Bluetooth adapter: detection, firmware, HCI transport, glue to slots, background search, chip quirks |
 | `src/joycon_join.c` | How two Bluetooth Joy-Cons map onto one controller |
 | `src/bt_rtl.c` | Realtek firmware patch selection |
+| `src/xbox_dongle.c` | Microsoft's Xbox Wireless Adapter: firmware upload, radio bring-up and pairing (ported from xone), pads to slots |
 | `src/bt_sched.c` | HCI command queue and background search rule, apart from USB so host tests can run them |
 | `src/bt/` | Vendored Bluetooth host from AnyPad (see its README) |
 | `src/launcher.c` | The Media tab tile (`/user/app/OMNP00001`) |
