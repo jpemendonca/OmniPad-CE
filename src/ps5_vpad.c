@@ -968,9 +968,15 @@ uint32_t vpad_take_raw_seen(int slot)
     return seen;
 }
 
-int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small)
+#ifdef __PROSPERO__
+static uint8_t g_remote_seen[MAX_SLOTS][VPAD_REMOTE_LEN];
+static int g_remote_logged[MAX_SLOTS];
+#endif
+
+int vpad_read_remote(int slot, uint8_t out[VPAD_REMOTE_LEN])
 {
-    if (slot < 0 || slot >= MAX_SLOTS || !large || !small) return 0;
+    if (slot < 0 || slot >= MAX_SLOTS || !out) return 0;
+    memset(out, 0, VPAD_REMOTE_LEN);
     pthread_mutex_lock(&g_vpad_mutex);
     int32_t handle = g_slots[slot].status == VP_READY ? g_slots[slot].handle : -1;
     pthread_mutex_unlock(&g_vpad_mutex);
@@ -978,30 +984,37 @@ int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small)
 #ifdef __PROSPERO__
     /* Layout read from the disassembly of FW 11.40: bytes 3-4 look like the two motors, 5-7 the light
      * bar, 9-32 the trigger effect. Not yet seen on the PS5: every change is logged until it is. */
-    static uint8_t seen[MAX_SLOTS][64];
-    static int logged[MAX_SLOTS];
-    uint8_t r[64] = { 0 };
-    int ret = scePadVirtualDeviceGetRemoteSetting(handle, r);
+    int ret = scePadVirtualDeviceGetRemoteSetting(handle, out);
+    pthread_mutex_lock(&g_vpad_mutex);
+    int log_it = g_remote_logged[slot] < (ret == 0 ? 200 : 3);
+    if (ret == 0 && memcmp(g_remote_seen[slot], out, VPAD_REMOTE_LEN) == 0) log_it = 0;
+    if (log_it) {
+        g_remote_logged[slot]++;
+        if (ret == 0) memcpy(g_remote_seen[slot], out, VPAD_REMOTE_LEN);
+    }
+    pthread_mutex_unlock(&g_vpad_mutex);
     if (ret != 0) {
-        if (logged[slot] < 3) {
-            logged[slot]++;
-            log_line("vpad: slot %d GetRemoteSetting(%d) -> 0x%08x", slot, handle, (unsigned)ret);
-        }
+        if (log_it) log_line("vpad: slot %d GetRemoteSetting(%d) -> 0x%08x", slot, handle, (unsigned)ret);
         return 0;
     }
-    if (memcmp(seen[slot], r, sizeof(r)) != 0 && logged[slot] < 200) {
-        memcpy(seen[slot], r, sizeof(r));
-        logged[slot]++;
-        char hex[64 * 2 + 1];
-        for (int i = 0; i < 64; i++) snprintf(hex + i * 2, 3, "%02x", r[i]);
+    if (log_it) {
+        char hex[VPAD_REMOTE_LEN * 2 + 1];
+        for (int i = 0; i < VPAD_REMOTE_LEN; i++) snprintf(hex + i * 2, 3, "%02x", out[i]);
         log_line("vpad: slot %d remote setting %s", slot, hex);
     }
-    *large = r[3];
-    *small = r[4];
     return 1;
 #else
     return 0;
 #endif
+}
+
+int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small)
+{
+    uint8_t r[VPAD_REMOTE_LEN];
+    if (!large || !small || !vpad_read_remote(slot, r)) return 0;
+    *large = r[3];
+    *small = r[4];
+    return 1;
 }
 
 void vpad_get_slot_info(int slot, vpad_slot_info_t *out)

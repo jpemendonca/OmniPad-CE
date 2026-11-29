@@ -42,6 +42,9 @@ void vpad_update(int slot, const pad_state_t *st);
 /* Buttons pressed since the last call, before the rules of remap.c: a quick tap can fall between
  * two reads of the dashboard, which needs it to map buttons. */
 uint32_t vpad_take_raw_seen(int slot);
+#define VPAD_REMOTE_LEN 64
+/* What the system set on a ready slot (scePadVirtualDeviceGetRemoteSetting); 0 if it can't be read */
+int vpad_read_remote(int slot, uint8_t out[VPAD_REMOTE_LEN]);
 /* The game's motor levels on a ready slot (0-255 each); 0 if none can be read */
 int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small);
 void vpad_get_slot_info(int slot, vpad_slot_info_t *out);

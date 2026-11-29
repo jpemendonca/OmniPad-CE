@@ -10,6 +10,7 @@
 #include "rest.h"
 #include "bt_adapter.h"
 #include "util.h"
+#include "xbox_dongle.h"
 #include "capture.h"
 #include "web_index.h"  /* generated from web/index.html by tools/embed_web.py */
 #include "web_start.h"  /* generated from web/start.html */
@@ -276,7 +277,7 @@ static void handle_client(int cfd)
         /* Live view for the dashboard, polled ~30 times per second: what each controller
          * is sending right now, plus counters the page turns into rates. */
         long now = now_ms();
-        char json[4096];
+        char json[8192];
         int jlen = snprintf(json, sizeof(json),
             "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,\"slots\":[",
             ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now);
@@ -289,11 +290,16 @@ static void handle_client(int cfd)
             if (!vid && !pid) usb_hotplug_slot_ids(i, &vid, &pid);  /* before the first report */
             char name[96];
             json_escape(name, sizeof(name), info.name);
+            uint8_t remote[VPAD_REMOTE_LEN];
+            char remote_hex[VPAD_REMOTE_LEN * 2 + 1] = "";
+            if (vpad_read_remote(i, remote)) {
+                for (int k = 0; k < VPAD_REMOTE_LEN; k++) snprintf(remote_hex + k * 2, 3, "%02x", remote[k]);
+            }
             jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen,
                 "%s{\"status\":%d,\"name\":\"%s\",\"conn\":%d,\"vid\":%u,\"pid\":%u,\"user_id\":%d,"
                 "\"battery\":%d,\"charging\":%d,\"battery_known\":%d,\"injected\":%u,\"inputs\":%u,\"input_age_ms\":%ld,"
                 "\"connected_ms\":%ld,\"idle_release_ms\":%ld,"
-                "\"buttons\":%u,\"raw_buttons\":%u,\"raw_seen\":%u,\"lx\":%d,\"ly\":%d,\"rx\":%d,\"ry\":%d,\"l2\":%d,\"r2\":%d}",
+                "\"buttons\":%u,\"raw_buttons\":%u,\"raw_seen\":%u,\"lx\":%d,\"ly\":%d,\"rx\":%d,\"ry\":%d,\"l2\":%d,\"r2\":%d,\"remote\":\"%s\"}",
                 i > 0 ? "," : "",
                 info.status, name, info.conn_type, vid, pid, info.user_id,
                 info.battery_level, info.battery_charging, info.battery_known,
@@ -301,7 +307,7 @@ static void handle_client(int cfd)
                 info.last_input_time ? now - info.last_input_time : -1L,
                 info.connected_time ? now - info.connected_time : -1L,
                 usb_hotplug_idle_release_ms(i),
-                (unsigned)in->buttons, (unsigned)info.last_raw_buttons, (unsigned)vpad_take_raw_seen(i), in->lx, in->ly, in->rx, in->ry, in->l2, in->r2);
+                (unsigned)in->buttons, (unsigned)info.last_raw_buttons, (unsigned)vpad_take_raw_seen(i), in->lx, in->ly, in->rx, in->ry, in->l2, in->r2, remote_hex);
         }
         jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, "],\"bt\":");
         if (jlen < (int)sizeof(json)) jlen += bt_adapter_status_json(json + jlen, (int)sizeof(json) - jlen);
@@ -398,6 +404,16 @@ static void handle_client(int cfd)
             vpad_press_ps_button(slot);
         }
         const char *ok = "{\"status\":\"ps_pressed\"}";
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/rumble", 16) == 0) {
+        char *p = strstr(req, "slot="), *pl = strstr(req, "large="), *ps = strstr(req, "small="), *pm = strstr(req, "ms=");
+        int found = xbox_dongle_test_rumble(p ? atoi(p + 5) : -1, pl ? atoi(pl + 6) : 60, ps ? atoi(ps + 6) : 60,
+                                            pm ? atoi(pm + 3) : 800);
+        const char *ok = found ? "{\"status\":\"rumbling\"}" : "{\"status\":\"no_xbox_pad\"}";
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

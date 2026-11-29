@@ -12,4 +12,8 @@ void xbox_dongle_cleanup(void);
 /* 1 while the adapter thread holds this /dev/ugenX.Y, so the USB pad probe leaves it alone */
 int xbox_dongle_owns(const char *dev_path);
 
+/* Runs the motors of the Xbox pad on virtual slot `vslot` at 0-100 for `ms` ms, over whatever the game
+ * asks; 0 if no Xbox pad is on that slot */
+int xbox_dongle_test_rumble(int vslot, int large, int small, int ms);
+
 #endif /* XBOX_DONGLE_H */

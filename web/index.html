@@ -223,6 +223,7 @@
     .v.ok { color: var(--ok); } .v.warn { color: var(--warn); } .v.bad { color: var(--bad); }
     .note { margin-top: 10px; font-size: 12px; color: var(--muted); }
     .note.warn { color: var(--warn); }
+    .note.remote { word-break: break-all; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
     .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
@@ -453,13 +454,17 @@
           <div class="stat"><div class="k" id="kConn"></div><div class="v" id="vConn">—</div></div>
           <div class="stat"><div class="k" id="kBat"></div><div class="v" id="vBat">—</div></div>
           <div class="stat"><div class="k">VID:PID</div><div class="v" id="vId">—</div></div>
+          <div class="stat"><div class="k" id="kVib"></div><div class="v" id="vVib">—</div></div>
           <div class="stat wide"><div class="k" id="kState"></div><div class="v" id="vState">—</div></div>
         </div>
         <div class="note" id="idleNote"></div>
         <div class="actions">
           <button type="button" id="btnPS"></button>
+          <button type="button" id="btnRumble"></button>
           <button type="button" id="btnDrop" class="danger"></button>
         </div>
+        <div class="note" id="rumbleNote"></div>
+        <div class="note kv remote" id="remoteHex"></div>
       </section>
     </div>
 
@@ -524,6 +529,7 @@
           ? `Sem dados há ${s}s. Pela regra de inatividade (${lim} s), o slot é liberado em ${lim - s}s e a tela de perfil volta no próximo botão.`
           : `Sem dados há ${s}s. Pela regra de inatividade (${lim} s), o slot é liberado a qualquer momento e a tela de perfil volta no próximo botão.`,
         quiet: 'Este controle só manda dados quando algo muda. Parado, os relatórios/s caem a zero, e isso é normal.',
+        rumble: 'Testar vibração', kVib: 'Vibração do jogo', rumbleNone: 'O teste de vibração só funciona com controles Xbox no adaptador sem fio.',
         ps: 'Simular botão PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Parar o OmniPad',
         confirmStop: 'Parar o OmniPad? Os controles param de funcionar até você carregar o payload de novo.',
         confirmDropAll: 'Desconectar todos os controles virtuais?',
@@ -583,6 +589,7 @@
           ? `No data for ${s}s. Under the idle rule (${lim} s), the slot is released in ${lim - s}s and the profile screen returns on the next press.`
           : `No data for ${s}s. Under the idle rule (${lim} s), the slot is about to be released and the profile screen returns on the next press.`,
         quiet: 'This controller only sends data when something changes. Idle, reports/s drop to zero, which is normal.',
+        rumble: 'Test rumble', kVib: 'Game vibration', rumbleNone: 'The rumble test only works with Xbox pads on the Wireless Adapter.',
         ps: 'Simulate PS button', drop: 'Disconnect slot', dropAll: 'Disconnect all', stop: 'Stop OmniPad',
         confirmStop: 'Stop OmniPad? Controllers stop working until you load the payload again.',
         confirmDropAll: 'Disconnect all virtual controllers?',
@@ -642,6 +649,7 @@
           ? `Sin datos desde hace ${s}s. Por la regla de inactividad (${lim} s), el slot se libera en ${lim - s}s y la pantalla de perfil vuelve con el siguiente botón.`
           : `Sin datos desde hace ${s}s. Por la regla de inactividad (${lim} s), el slot se libera en cualquier momento y la pantalla de perfil vuelve con el siguiente botón.`,
         quiet: 'Este mando solo envía datos cuando algo cambia. En reposo, los informes/s bajan a cero, y es normal.',
+        rumble: 'Probar vibración', kVib: 'Vibración del juego', rumbleNone: 'La prueba de vibración solo funciona con mandos Xbox en el adaptador inalámbrico.',
         ps: 'Simular botón PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Detener OmniPad',
         confirmStop: '¿Detener OmniPad? Los mandos dejarán de funcionar hasta que cargues el payload otra vez.',
         confirmDropAll: '¿Desconectar todos los mandos virtuales?',
@@ -701,6 +709,7 @@
           ? `Aucune donnée depuis ${s}s. Selon la règle d’inactivité (${lim} s), le slot sera libéré dans ${lim - s}s et l’écran de profil reviendra au prochain bouton.`
           : `Aucune donnée depuis ${s}s. Selon la règle d’inactivité (${lim} s), le slot peut être libéré à tout moment et l’écran de profil reviendra au prochain bouton.`,
         quiet: 'Cette manette n’envoie des données que lorsque quelque chose change. Au repos, les rapports/s tombent à zéro, c’est normal.',
+        rumble: 'Tester la vibration', kVib: 'Vibration du jeu', rumbleNone: 'Le test de vibration ne fonctionne qu’avec les manettes Xbox sur l’adaptateur sans fil.',
         ps: 'Simuler le bouton PS', drop: 'Déconnecter le slot', dropAll: 'Tout déconnecter', stop: 'Arrêter OmniPad',
         confirmStop: 'Arrêter OmniPad ? Les manettes ne fonctionneront plus tant que le payload ne sera pas relancé.',
         confirmDropAll: 'Déconnecter toutes les manettes virtuelles ?',
@@ -760,6 +769,7 @@
           ? `Seit ${s}s keine Daten. Nach der Inaktivitätsregel (${lim} s) wird der Slot in ${lim - s}s frei, und beim nächsten Tastendruck kommt der Profilbildschirm zurück.`
           : `Seit ${s}s keine Daten. Nach der Inaktivitätsregel (${lim} s) wird der Slot jeden Moment frei, und beim nächsten Tastendruck kommt der Profilbildschirm zurück.`,
         quiet: 'Dieser Controller sendet nur Daten, wenn sich etwas ändert. Im Ruhezustand fallen die Berichte/s auf null, das ist normal.',
+        rumble: 'Vibration testen', kVib: 'Vibration vom Spiel', rumbleNone: 'Der Vibrationstest funktioniert nur mit Xbox-Controllern am Wireless Adapter.',
         ps: 'PS-Taste simulieren', drop: 'Slot trennen', dropAll: 'Alle trennen', stop: 'OmniPad beenden',
         confirmStop: 'OmniPad beenden? Die Controller funktionieren erst wieder, wenn du das Payload neu lädst.',
         confirmDropAll: 'Alle virtuellen Controller trennen?',
@@ -819,6 +829,7 @@
           ? `Нет данных ${s} с. По правилу простоя (${lim} с) слот освободится через ${lim - s} с, и при следующем нажатии вернётся экран профиля.`
           : `Нет данных ${s} с. По правилу простоя (${lim} с) слот может освободиться в любой момент, и при следующем нажатии вернётся экран профиля.`,
         quiet: 'Этот контроллер отправляет данные только при изменениях. В покое отчёты/с падают до нуля, это нормально.',
+        rumble: 'Проверить вибрацию', kVib: 'Вибрация от игры', rumbleNone: 'Проверка вибрации работает только с геймпадами Xbox на беспроводном адаптере.',
         ps: 'Имитировать кнопку PS', drop: 'Отключить слот', dropAll: 'Отключить все', stop: 'Остановить OmniPad',
         confirmStop: 'Остановить OmniPad? Контроллеры не будут работать, пока вы снова не загрузите payload.',
         confirmDropAll: 'Отключить все виртуальные контроллеры?',
@@ -878,6 +889,7 @@
           ? `${s}秒間データがありません。無操作ルール (${lim}秒) により、スロットは${lim - s}秒後に解放され、次にボタンを押すとプロフィール画面に戻ります。`
           : `${s}秒間データがありません。無操作ルール (${lim}秒) により、スロットはまもなく解放され、次にボタンを押すとプロフィール画面に戻ります。`,
         quiet: 'このコントローラーは変化があるときだけデータを送ります。操作していないとレポート/秒は0になりますが、正常です。',
+        rumble: '振動テスト', kVib: 'ゲームの振動', rumbleNone: '振動テストはワイヤレスアダプターに接続したXboxコントローラーでのみ動作します。',
         ps: 'PSボタンを再現', drop: 'スロットを切断', dropAll: 'すべて切断', stop: 'OmniPadを停止',
         confirmStop: 'OmniPadを停止しますか? ペイロードを再度読み込むまでコントローラーは使えません。',
         confirmDropAll: '仮想コントローラーをすべて切断しますか?',
@@ -992,6 +1004,7 @@
       $('kRate').textContent = T.kRate; $('kAge').textContent = T.kAge; $('kInj').textContent = T.kInj;
       $('kUp').textContent = T.kUp; $('kConn').textContent = T.kConn; $('kState').textContent = T.kState; $('kBat').textContent = T.kBat;
       $('btnPS').textContent = T.ps; $('btnDrop').textContent = T.drop;
+      $('btnRumble').textContent = T.rumble; $('kVib').textContent = T.kVib; $('rumbleNote').textContent = '';
       $('btnDropAll').textContent = T.dropAll; $('btnStop').textContent = T.stop;
       $('logFilter').placeholder = T.filter; $('btnClear').textContent = T.clear;
       $('btnPause').textContent = logPaused ? T.resume : T.pause;
@@ -1370,7 +1383,12 @@
       } else { note.className = 'note'; note.textContent = ''; }
 
       $('btnPS').disabled = s.status !== ST_READY;
+      $('btnRumble').disabled = s.status !== ST_READY;
       $('btnDrop').disabled = free;
+      // bytes 3-4 of scePadVirtualDeviceGetRemoteSetting: the motors, as read from libScePad (FW 11.40)
+      const rem = s.remote || '';
+      $('vVib').textContent = rem.length < 10 ? '—' : `${parseInt(rem.slice(6, 8), 16)} / ${parseInt(rem.slice(8, 10), 16)}`;
+      setText($('remoteHex'), rem ? rem.match(/../g).join(' ') : '');
     }
 
     /* ---------- polling ---------- */
@@ -1703,6 +1721,13 @@
       }));
       $('btnPS').addEventListener('click', () => post(`/api/press_ps?slot=${selected}`));
       $('btnDrop').addEventListener('click', () => post(`/api/disconnect?slot=${selected}`));
+      $('btnRumble').addEventListener('click', async () => {
+        $('rumbleNote').textContent = '';
+        try {
+          const r = await (await fetch(`/api/rumble?slot=${selected}&large=70&small=70&ms=800`, { method: 'POST' })).json();
+          if (r.status !== 'rumbling') $('rumbleNote').textContent = T.rumbleNone;
+        } catch (e) { /* surfaced by the link indicator */ }
+      });
       $('btnDropAll').addEventListener('click', () => { if (confirm(T.confirmDropAll)) post('/api/disconnect?slot=-1'); });
       $('btnStop').addEventListener('click', () => { if (confirm(T.confirmStop)) post('/api/exit'); });
       $('btnBtPair').addEventListener('click', () => {

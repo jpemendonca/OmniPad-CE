@@ -299,7 +299,10 @@ static struct {
     uint32_t        done_ids;
     uint32_t        logged_ids[6][21];
     int             resets;         /* USB resets tried since the adapter last started */
-} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER };
+    int             test_slot;      /* dashboard rumble test: virtual slot, levels 0-100, end time */
+    uint8_t         test_level[2];
+    long            test_until;
+} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1 };
 
 static xb_dev_t g_dev;
 static uint8_t  s_fw[XB_FW_MAX];
@@ -1023,15 +1026,40 @@ static void publish(xb_client_t *c)
  * triggers off, magnitudes 0-100, held until the next one. */
 static void forward_rumble(xb_dev_t *d)
 {
+    pthread_mutex_lock(&g_xb.lock);
+    int test_slot = now_ms() < g_xb.test_until ? g_xb.test_slot : -1;
+    uint8_t test[2] = { g_xb.test_level[0], g_xb.test_level[1] };
+    pthread_mutex_unlock(&g_xb.lock);
     for (int i = 0; i < XB_MAX_CLIENTS; i++) {
         xb_client_t *c = &d->clients[i];
-        uint8_t large, small;
-        if (!c->used || c->vslot < 0 || !vpad_get_rumble(c->vslot, &large, &small)) continue;
-        uint8_t m[2] = { (uint8_t)(large * 100 / 255), (uint8_t)(small * 100 / 255) };
+        if (!c->used || c->vslot < 0) continue;
+        uint8_t m[2] = { 0, 0 }, large, small;
+        if (c->vslot == test_slot) {
+            memcpy(m, test, 2);
+        } else if (vpad_get_rumble(c->vslot, &large, &small)) {
+            m[0] = (uint8_t)(large * 100 / 255);
+            m[1] = (uint8_t)(small * 100 / 255);
+        }
         if (m[0] == c->rumble[0] && m[1] == c->rumble[1]) continue;
         uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, 0, 0, m[0], m[1], 0xff, 0x00, 0xeb };
         if (send_gip(d, i + 1, gip, (int)sizeof(gip))) memcpy(c->rumble, m, 2);
     }
+}
+
+int xbox_dongle_test_rumble(int vslot, int large, int small, int ms)
+{
+    int found = 0;
+    pthread_mutex_lock(&g_xb.lock);
+    for (int i = 0; i < XB_MAX_CLIENTS; i++) found |= g_dev.clients[i].used && g_dev.clients[i].vslot == vslot;
+    if (found) {
+        g_xb.test_slot = vslot;
+        g_xb.test_level[0] = (uint8_t)(large < 0 ? 0 : large > 100 ? 100 : large);
+        g_xb.test_level[1] = (uint8_t)(small < 0 ? 0 : small > 100 ? 100 : small);
+        g_xb.test_until = now_ms() + (ms < 0 ? 0 : ms > 5000 ? 5000 : ms);
+    }
+    pthread_mutex_unlock(&g_xb.lock);
+    log_line("xbox: rumble test on slot %d (%d/%d, %d ms)%s", vslot, large, small, ms, found ? "" : ": no Xbox pad there");
+    return found;
 }
 
 static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
@@ -1481,5 +1509,6 @@ void xbox_dongle_cleanup(void)
 int xbox_dongle_init(void) { return 1; }
 void xbox_dongle_cleanup(void) {}
 int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
+int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
 
 #endif
