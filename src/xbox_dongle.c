@@ -269,6 +269,7 @@ typedef struct {
     int      out_done, out_status;
     int      gone;
     unsigned io_errors, rx_dropped, rx_count;
+    int      out_failures;          /* bulk writes failed in a row */
 
     uint8_t  addr[6];
     xb_channel_t channels[XB_NUM_CHANNELS];
@@ -447,16 +448,20 @@ static int bulk_out(xb_dev_t *d, int len)
     long deadline = now_ms() + 2000;
     while (!d->out_done && !d->gone && now_ms() < deadline) pump(d, 20);
     if (!d->out_done) {
-        log_line("xbox: bulk write of %d bytes timed out", len);
         struct usb_fs_stop st = { .ep_index = EP_OUT };
         ioctl(d->fd, USB_FS_STOP, &st);
         d->pending[EP_OUT] = 0;
+    }
+    if (!d->out_done || d->out_status) {
+        log_line("xbox: bulk write of %d bytes failed (%s %d)", len, d->out_done ? "status" : "no completion", d->out_status);
+        /* A chip that stopped taking writes only comes back after a firmware reset (PS5, 29 Nov) */
+        if (++d->out_failures >= 5) {
+            log_line("xbox: the adapter stopped taking writes, restarting it");
+            d->gone = 1;
+        }
         return 0;
     }
-    if (d->out_status) {
-        log_line("xbox: bulk write of %d bytes failed (status %d)", len, d->out_status);
-        return 0;
-    }
+    d->out_failures = 0;
     return 1;
 }
 
@@ -865,7 +870,8 @@ static int send_gip(xb_dev_t *d, int wcid, const uint8_t *gip, int len)
     uint8_t *p = PAYLOAD(d);
     memset(p, 0, 8);
     p[3] = (uint8_t)(wcid - 1);
-    put_txwi(p + 8, 5u << 5, 0x01, (uint8_t)(wcid - 1), QOS_HDR_LEN + 2 + len);
+    /* The chip strips the 2 pad bytes: the TXWI length leaves them out (xone_dongle_prep_packet) */
+    put_txwi(p + 8, 5u << 5, 0x01, (uint8_t)(wcid - 1), QOS_HDR_LEN + len);
     uint8_t *h = p + 8 + TXWI_LEN;
     put_hdr3(h, FC_DATA | FC_QOS_DATA | FC_FROMDS, c->addr, d->addr, d->addr);
     put16(h + 2, 144);                          /* duration in microseconds */
@@ -919,10 +925,13 @@ static void drop_client(xb_dev_t *d, int wcid, const char *why)
 
 static void associate(xb_dev_t *d, const uint8_t *addr)
 {
-    for (int i = 0; i < XB_MAX_CLIENTS; i++) {
-        if (d->clients[i].used && memcmp(d->clients[i].addr, addr, 6) == 0) drop_client(d, i + 1, "associated again");
-    }
+    /* A pad that asks again keeps its WCID: removing and adding it on every request hung the chip's
+     * bulk endpoint after ~20 s of requests every 300 ms (PS5, 29 Nov) */
     int wcid = 0;
+    for (int i = 0; i < XB_MAX_CLIENTS && !wcid; i++) {
+        if (d->clients[i].used && memcmp(d->clients[i].addr, addr, 6) == 0) wcid = i + 1;
+    }
+    int again = wcid != 0;
     for (int i = 0; i < XB_MAX_CLIENTS && !wcid; i++) {
         if (!d->clients[i].used) wcid = i + 1;
     }
@@ -931,16 +940,18 @@ static void associate(xb_dev_t *d, const uint8_t *addr)
         return;
     }
     xb_client_t *c = &d->clients[wcid - 1];
-    memset(c, 0, sizeof(*c));
-    c->used = 1;
-    c->vslot = -1;
-    memcpy(c->addr, addr, 6);
-    pad_state_neutral(&c->last);
-
     uint8_t a[6];
     memcpy(a, addr, 6);
-    uint8_t add[8] = { (uint8_t)(wcid - 1), 0x00, 0x00, 0x00, 0x40, 0x1f, 0x00, 0x00 };
-    if (!write_burst(d, MT_WCID_ADDR(wcid), a, 6) || !ms_command(d, MS_ADD_CLIENT, add, 8)) return;
+    if (!again) {
+        memset(c, 0, sizeof(*c));
+        c->used = 1;
+        c->vslot = -1;
+        memcpy(c->addr, addr, 6);
+        pad_state_neutral(&c->last);
+        uint8_t add[8] = { (uint8_t)(wcid - 1), 0x00, 0x00, 0x00, 0x40, 0x1f, 0x00, 0x00 };
+        if (!write_burst(d, MT_WCID_ADDR(wcid), a, 6) || !ms_command(d, MS_ADD_CLIENT, add, 8)) return;
+    }
+    c->announced = 0;
 
     /* Association response: status code and association ID of the original driver */
     uint8_t *f = PAYLOAD(d) + TXWI_LEN;
@@ -950,7 +961,7 @@ static void associate(xb_dev_t *d, const uint8_t *addr)
     put16(f + HDR3_LEN + 4, 0x0f00);
     if (!send_wlan(d, HDR3_LEN + 6 + 8)) return;
     if (!d->pairing) set_led(d, LED_ON);
-    log_line("xbox: pad %d associated (%02x:%02x:%02x:%02x:%02x:%02x)", wcid,
+    log_line("xbox: pad %d %s (%02x:%02x:%02x:%02x:%02x:%02x)", wcid, again ? "associated again" : "associated",
              addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]);
 }
 
@@ -1002,11 +1013,13 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
 {
     if (wcid < 1 || wcid > XB_MAX_CLIENTS || !d->clients[wcid - 1].used || len < 4) return;
     xb_client_t *c = &d->clients[wcid - 1];
-    uint8_t cmd = g[0], opt = g[1], seq = g[2], glen = g[3];
+    uint8_t cmd = g[0], opt = g[1], seq = g[2];
+    unsigned glen = g[3] & 0x7f;                /* variable length: 7 bits per byte */
+    if ((g[3] & 0x80) && len >= 5) glen |= (unsigned)(g[4] & 0x7f) << 7;
 
     if (opt & GIP_OPT_ACK_REQ) {
         uint8_t ack[13] = { GIP_ACK, (uint8_t)(GIP_OPT_INTERNAL | (opt & 0x0f)), seq, 9,
-                            0x00, cmd, (uint8_t)(GIP_OPT_INTERNAL | (opt & 0x0f)), glen, 0x00,
+                            0x00, cmd, (uint8_t)(GIP_OPT_INTERNAL | (opt & 0x0f)), (uint8_t)glen, (uint8_t)(glen >> 8),
                             0x00, 0x00, 0x00, 0x00 };
         send_gip(d, wcid, ack, sizeof(ack));
     }
