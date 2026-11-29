@@ -106,6 +106,10 @@ static const pad_driver_t k_drivers[] = {
     { 0x2563, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x2f24, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x20bc, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
+    /* GameSir G7 SE on its cable: an Xbox-licensed pad that speaks GIP (interfaces ff/47/d0), as the
+     * Series cable does. Read as XInput, its GIP keep-alive held seven buttons, Create among them (the
+     * console took screenshots), and its counter climbed on the left stick (report 89RJ). */
+    { 0x3537, 0x1075, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
     { 0x3537, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x0e8f, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x1a34, 0xf517, "Machenike 2.4G Wireless Dongle", CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL,

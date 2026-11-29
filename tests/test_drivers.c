@@ -46,6 +46,8 @@ static const expect_t k_expect[] = {
     { 0x045e, 0x0b12, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP | PADDRV_SHARE_END_26, 0 },
     { 0x045e, 0x0b13, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x045e, 0x02ea, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
+    { 0x3537, 0x1075, 0, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
+    { 0x3537, 0x1082, 0, "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x045e, 0x0719, 1, "Xbox 360 Wireless Receiver",     CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, 0, 0 },
     { 0x054c, 0x09cc, 0, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
     { 0x054c, 0x0268, 0, "Sony DualShock 3 (USB)",         CTRL_SONY_DS3,    CONN_USB_WIRED,      0,     0, 0 },
@@ -185,6 +187,26 @@ static void test_gip_statusPacket_isNotInput(void)
 
     /* assert */
     CHECK(!parsed, "a status packet must not reach the virtual pad");
+}
+
+static void test_gip_gamesirG7se_isReadAsGip(void)
+{
+    /* arrange: read as XInput, its keep-alive held seven buttons and its counter climbed on LY (89RJ) */
+    pad_state_t st;
+    uint8_t buf[64];
+    const pad_driver_t *drv = pad_driver_lookup(0x3537, 0x1075);
+
+    /* act */
+    size_t len = parse_hex("03 20 0b 04 83 01 00 00", buf, sizeof(buf));
+    pad_state_neutral(&st);
+    int keepalive = pad_driver_parse(drv, buf, len, &st);
+    len = parse_hex(GIP_PRESS_A, buf, sizeof(buf));
+    pad_state_neutral(&st);
+    int parsed = pad_driver_parse(drv, buf, len, &st);
+
+    /* assert */
+    CHECK(!keepalive, "its keep-alive is not input, got %d", keepalive);
+    CHECK(parsed && st.buttons == PAD_BTN_CROSS, "A on its GIP report, got 0x%08x", st.buttons);
 }
 
 static void test_gip_input_stillDecoded(void)
@@ -462,6 +484,7 @@ int main(void)
     test_gip_xinputReport_stillDecoded();
     test_gip_shareOnSeries_actsAsTouchpad();
     test_gip_shareByte_onlyOnTheSeriesCable();
+    test_gip_gamesirG7se_isReadAsGip();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 
