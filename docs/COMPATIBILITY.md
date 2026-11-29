@@ -26,7 +26,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **Machenike G5 Pro / G5 Pro Max SE** | 2.4GHz USB Dongle or USB-C Cable | 🟢 **Verified on PS5 Hardware** | Fully tested & verified in real 3-player gameplay on FW 13.60. Instant plug & play. |
 | **ShanWan 2.4G Gamepad** | 2.4GHz USB Dongle (`1a34:f517`) | 🟢 **Verified on PS5 Hardware** | Dongle shared with Machenike; dispatches via native XInput report parser. |
 | **Microsoft Xbox Series X\|S** | USB-C Cable (`045e:0b12`) | 🟢 **Verified on PS5 Hardware (community)** | Decodes GIP input reports (`0x20`). On this cable, Share acts as the touchpad and can be changed with Map buttons. Also works over Bluetooth, see section 3. |
-| **Microsoft Xbox One** | Micro-USB Cable | 🟡 **Experimental (Spec-Implemented)** | Same GIP decoder as the Series pad. |
+| **Microsoft Xbox One** | Micro-USB Cable | 🟢 **Verified on PS5 Hardware (community)** | Same GIP decoder as the Series pad. A user confirmed it working on a cable (30 Nov). |
 | **Microsoft Xbox 360 Controller** | Wired USB Cable (`045e:028e`) | 🟡 **Experimental (Spec-Implemented)** | Standard XInput report parser and periodic LED keepalive implemented. |
 | **Sony DualShock 4** | Micro-USB Cable (`054c:05c4`/`09cc`) | 🟢 **Verified on PS5 Hardware (community)** | Verified with a CUH-ZCT1 (`054c:05c4`): 64-byte HID reports at 250Hz, buttons and sticks mapped correctly. `09cc` (CUH-ZCT2) not yet tested. Also works over Bluetooth, see section 3. |
 | **Sony DualShock 3 (PS3)** | Mini-USB Cable (`054c:0268`) | 🟡 **Experimental (Spec-Implemented)** | Magic wake packet (`0x03f4`) implemented. *(No Bluetooth)*. |
