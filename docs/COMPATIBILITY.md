@@ -1,6 +1,6 @@
 # Controller Compatibility Guide 🎮
 
-> **OmniPad CE v1.1.0** is an open-source controller subsystem for jailbroken PlayStation 5 consoles (FW 7.00 – 13.60).
+> **OmniPad CE v1.7.2** is an open-source controller subsystem for jailbroken PlayStation 5 consoles (FW 7.00 – 13.60).
 >
 > It supports USB cables and 2.4GHz USB dongles at 250Hz. It also supports Bluetooth controllers through a **separate USB Bluetooth adapter** plugged into the PS5 (see section 3). The console's internal radio stays with the DualSense and is never used.
 
@@ -35,6 +35,8 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **8BitDo USB Wireless Adapter 2 with a Joy-Con** | USB adapter | ❌ **Not supported** | On a PS5 the adapter stayed in its idle mode (`2dc8:3107`) and never offered a controller (report UK5P). It also takes only one Joy-Con at a time. Connect Joy-Cons over Bluetooth instead, as a pair. |
 | **8BitDo Wireless USB Adapter (v1, or v2 with other controllers)** | USB 2.4G Dongle (`2dc8:*`) | 🟡 **Experimental (Spec-Implemented)** | Bridges controllers into standard USB HID/XInput. |
 | **8BitDo Ultimate 2** | 2.4GHz USB Dongle (`2dc8:310b`) | 🟢 **Verified on PS5 Hardware (community)** | Gets the same player LED command as the Ultimate 2C. It has no idle rule, because it only reports on change. |
+| **Microsoft Xbox 360 Wireless Receiver** | USB receiver (`045e:0719`) | 🟢 **Verified on PS5 Hardware (community)** | Reads each wireless Xbox 360 pad through the receiver. Confirmed by a user in issue #15. |
+| **DragonRise gamepads and arcade encoders** | Wired USB (`0079:0006`) | 🟡 **Experimental (Spec-Implemented)** | Generic pads and arcade stick encoders built on this chip. Buttons follow the usual layout of this chip, so an arcade panel may need Map buttons. |
 | **Mad Catz FightStick TE (PS3)** | Wired USB (`0738:8838`) | 🟡 **Experimental (Spec-Implemented)** | Reads the usual PS3 arcade stick layout. |
 | **8BitDo Ultimate 2C Wireless** | 2.4GHz USB Dongle (`2dc8:310a`) | 🟡 **Experimental (Spec-Implemented)** | Same handling as the `2dc8:3106` below. Its receiver shows as `2dc8:301c` until the pad is on. |
 | **8BitDo Ultimate 2C Wireless** | 2.4GHz USB Dongle or USB-C Cable (`2dc8:3106`) | 🟢 **Verified on PS5 Hardware (community)** | Briefly enumerates as a vendor HID device (`2dc8:3016`) and then as XInput (`2dc8:3106`). Sends no input until it gets the XInput player-LED command (`01 03 02`) on interrupt OUT endpoint `0x05`, and re-enumerates after ~10s without it. |
@@ -97,7 +99,7 @@ Any USB device with a Bluetooth HCI interface (class `E0/01/01`) is used, except
 ### Using it
 
 - **Joy-Cons:** OmniPad takes them only as a pair, as one controller. Hold the sync button on one until the notification asks for the other, then hold the sync button on the other. The profile screen opens when both are connected. Buttons follow the position on a PS5 pad: B is Cross, A is Circle, Y is Square and X is Triangle, so B confirms. Turning one off ends the controller, and the other one waits again. Map buttons treats the pair as model `057e:2008`. Motion is not sent yet.
-- **New controller:** put it in pairing mode (DS4: hold Share + PS). While no Bluetooth pad is connected, OmniPad searches all the time. With one connected, it looks for 3.8 s every 20 s. The dashboard's **Pair controller** button opens a 2-minute search as well.
+- **New controller:** put it in pairing mode (DS4: hold Share + PS). While no Bluetooth pad is connected, OmniPad searches all the time. With one connected, it looks for 3.8 s every 20 s, except while an Xbox Series is connected: then it does not search on its own, and **Pair controller** connects another pad. The dashboard's **Pair controller** button opens a 2-minute search as well.
 - **Paired controller:** press PS. It calls the adapter and reconnects. The keys are stored in `/data/anypad/omnipad_bt.db`.
 - **Forget paired pads:** dashboard, **Forget paired**.
 
