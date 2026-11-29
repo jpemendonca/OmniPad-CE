@@ -57,6 +57,7 @@ Ninguém precisa fazer isso: o controle já funciona como está. Se o seu não t
 | O painel não abre no celular | O celular e o PS5 precisam estar na mesma rede. Confira o IP no aviso de "ativo". |
 | O ícone da aba Mídia abre uma página de erro | O OmniPad não está rodando, e o ícone ainda não tinha sido aberto com ele rodando. Inicie o payload e abra o ícone de novo. Da próxima vez, aparece a página que explica o que fazer. |
 | Controle com fio não responde | Alguns cabos só carregam, sem passar dados. Teste outro cabo. |
+| GameSir G7, G7 SE ou G7 Pro não responde, ou os analógicos se mexem sozinhos | Esses controles mudam de identidade conforme o modo. Coloque no **modo PS4**: nele o PS5 vê um DualShock 4, e funciona. Como trocar o modo está no manual ou no app da GameSir. |
 | Adaptador Bluetooth não aparece no painel | Tire e plugue de novo. Adaptadores Realtek que não sejam RTL8761B ainda não funcionam. |
 | Segundo controle não conecta num adaptador genérico, ou com um Xbox Series conectado | Com um controle já conectado, os genéricos "CSR 4.0" não procuram sozinhos, e nenhum adaptador procura enquanto um Xbox Series estiver conectado. Toque em **Parear controle** no painel e coloque o controle em pareamento. Isso pode travar esse chip e derrubar os controles: se o aviso pedir, tire e plugue o adaptador. Pra usar dois controles Bluetooth, prefira um adaptador com chip RTL8761B, como o TP-Link UB500. |
 | O DS4 não conecta por Bluetooth | Coloque em pareamento (**Share + PS**, luz piscando rápido) com o adaptador já plugado. |
