@@ -1008,12 +1008,16 @@ int vpad_read_remote(int slot, uint8_t out[VPAD_REMOTE_LEN])
 #endif
 }
 
-int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small)
+int vpad_get_feedback(int slot, vpad_feedback_t *out)
 {
     uint8_t r[VPAD_REMOTE_LEN];
-    if (!large || !small || !vpad_read_remote(slot, r)) return 0;
-    *large = r[3];
-    *small = r[4];
+    if (!out || !vpad_read_remote(slot, r)) return 0;
+    /* Trigger block at 9: a mask, then L2's effect and R2's, in the order scePadSetTriggerEffect
+     * packs them (+0x5bd0). The motors moved at 3-4 in GTA 6 (PS5, 30 Nov). */
+    out->large = r[3];
+    out->small = r[4];
+    memcpy(out->l2_effect, r + 10, TRIGGER_EFFECT_LEN);
+    memcpy(out->r2_effect, r + 10 + TRIGGER_EFFECT_LEN, TRIGGER_EFFECT_LEN);
     return 1;
 }
 

@@ -250,7 +250,7 @@ typedef struct {
     const pad_driver_t *drv;    /* its model's USB driver: the 48-byte report is the same over the adapter (PS5, 29 Nov) */
     uint8_t     battery, battery_known, charging;
     long        slot_wait_logged;
-    uint8_t     rumble[2];      /* motor levels last sent, 0-100 */
+    uint8_t     rumble[4];      /* last sent, 0-100: large, small, left trigger, right trigger */
 } xb_client_t;
 
 typedef struct {
@@ -1022,8 +1022,8 @@ static void publish(xb_client_t *c)
     vpad_update(c->vslot, &s);
 }
 
-/* Passes the game's vibration on to each pad. The packet is xone's gip_send_rumble: all four motors,
- * triggers off, magnitudes 0-100, held until the next one. */
+/* Passes the game's vibration on to each pad, and its adaptive-trigger effects to the trigger motors.
+ * The packet is xone's gip_send_rumble: all four motors, magnitudes 0-100, held until the next one. */
 static void forward_rumble(xb_dev_t *d)
 {
     pthread_mutex_lock(&g_xb.lock);
@@ -1033,16 +1033,19 @@ static void forward_rumble(xb_dev_t *d)
     for (int i = 0; i < XB_MAX_CLIENTS; i++) {
         xb_client_t *c = &d->clients[i];
         if (!c->used || c->vslot < 0) continue;
-        uint8_t m[2] = { 0, 0 }, large, small;
+        uint8_t m[4] = { 0, 0, 0, 0 };
+        vpad_feedback_t fb;
         if (c->vslot == test_slot) {
             memcpy(m, test, 2);
-        } else if (vpad_get_rumble(c->vslot, &large, &small)) {
-            m[0] = (uint8_t)(large * 100 / 255);
-            m[1] = (uint8_t)(small * 100 / 255);
+        } else if (vpad_get_feedback(c->vslot, &fb)) {
+            m[0] = (uint8_t)(fb.large * 100 / 255);
+            m[1] = (uint8_t)(fb.small * 100 / 255);
+            m[2] = trigger_effect_level(fb.l2_effect, c->last.l2);
+            m[3] = trigger_effect_level(fb.r2_effect, c->last.r2);
         }
-        if (m[0] == c->rumble[0] && m[1] == c->rumble[1]) continue;
-        uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, 0, 0, m[0], m[1], 0xff, 0x00, 0xeb };
-        if (send_gip(d, i + 1, gip, (int)sizeof(gip))) memcpy(c->rumble, m, 2);
+        if (memcmp(m, c->rumble, sizeof(m)) == 0) continue;
+        uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, m[2], m[3], m[0], m[1], 0xff, 0x00, 0xeb };
+        if (send_gip(d, i + 1, gip, (int)sizeof(gip))) memcpy(c->rumble, m, sizeof(m));
     }
 }
 

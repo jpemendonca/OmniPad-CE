@@ -2,6 +2,7 @@
 #define PS5_VPAD_H
 
 #include "pad_types.h"
+#include "trigger_effect.h"
 #include <stdint.h>
 
 typedef enum {
@@ -45,8 +46,13 @@ uint32_t vpad_take_raw_seen(int slot);
 #define VPAD_REMOTE_LEN 64
 /* What the system set on a ready slot (scePadVirtualDeviceGetRemoteSetting); 0 if it can't be read */
 int vpad_read_remote(int slot, uint8_t out[VPAD_REMOTE_LEN]);
-/* The game's motor levels on a ready slot (0-255 each); 0 if none can be read */
-int vpad_get_rumble(int slot, uint8_t *large, uint8_t *small);
+typedef struct {
+    uint8_t large, small;                       /* motors, 0-255 */
+    uint8_t l2_effect[TRIGGER_EFFECT_LEN];      /* adaptive-trigger effects */
+    uint8_t r2_effect[TRIGGER_EFFECT_LEN];
+} vpad_feedback_t;
+/* The game's vibration and trigger effects on a ready slot; 0 if they can't be read */
+int vpad_get_feedback(int slot, vpad_feedback_t *out);
 void vpad_get_slot_info(int slot, vpad_slot_info_t *out);
 void vpad_press_ps_button(int slot);
 int vpad_rebind_user(int slot, int32_t user_id);
