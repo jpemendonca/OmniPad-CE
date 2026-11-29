@@ -1,6 +1,7 @@
 #include "xbox_dongle.h"
 #include "ps5_vpad.h"
 #include "usb_controllers.h"
+#include "pad_drivers.h"
 #include "pad_types.h"
 #include "log.h"
 #include "rest.h"
@@ -244,6 +245,7 @@ typedef struct {
     uint8_t     seq;
     int         guide;          /* Guide held: the 0x07 packet carries it apart from the input report */
     pad_state_t last;           /* last input report, Guide not included */
+    const pad_driver_t *drv;    /* its model's USB driver: the 48-byte report is the same over the adapter (PS5, 29 Nov) */
     uint8_t     battery, battery_known, charging;
     long        slot_wait_logged;
 } xb_client_t;
@@ -1030,8 +1032,9 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
         if (len >= 4 + 28) {
             c->vid = (uint16_t)le16(g + 4 + 8);
             c->pid = (uint16_t)le16(g + 4 + 10);
-            log_line("xbox: pad %d announced %04x:%04x, firmware %u.%u.%u", wcid, c->vid, c->pid,
-                     le16(g + 16), le16(g + 18), le16(g + 20));
+            c->drv = pad_driver_lookup(c->vid, c->pid);
+            log_line("xbox: pad %d announced %04x:%04x, firmware %u.%u.%u, decoded as '%s'", wcid, c->vid, c->pid,
+                     le16(g + 16), le16(g + 18), le16(g + 20), c->drv ? c->drv->name : "generic GIP");
         }
         if (!c->announced) {
             c->announced = 1;
@@ -1059,7 +1062,10 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
     case GIP_INPUT: {
         pad_state_t s;
         pad_state_neutral(&s);
-        if (usb_parse_input_report(CTRL_XBOX_XINPUT, g, (size_t)len, &s)) {
+        /* Its model's USB driver reads the extra buttons, such as Share on a Series pad */
+        int ok = c->drv ? pad_driver_parse(c->drv, g, (size_t)len, &s)
+                        : usb_parse_input_report(CTRL_XBOX_XINPUT, g, (size_t)len, &s);
+        if (ok) {
             c->last = s;
             publish(c);
         }
