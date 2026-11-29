@@ -3,6 +3,7 @@
 #include "ps5_vpad.h"
 #include "usb_hotplug.h"
 #include "bt_adapter.h"
+#include "xbox_dongle.h"
 #include "remap.h"
 #include "launcher.h"
 #include "web.h"
@@ -152,6 +153,9 @@ int main(int argc, char **argv)
     /* 3b. Our own USB Bluetooth adapter, for wireless pads (the internal radio stays with the DualSense) */
     bt_adapter_init();
 
+    /* 3c. Microsoft's Xbox Wireless Adapter, with the firmware the user copied to the console */
+    xbox_dongle_init();
+
     /* 4. Initialize Web Dashboard */
     if (!web_init(ANYPAD_DEFAULT_PORT)) {
         log_line("main: Warning: web_init failed");
@@ -208,6 +212,7 @@ int main(int argc, char **argv)
     log_line("main: Shutting down OmniPad CE...");
     tcp_stream_cleanup();
     web_cleanup();
+    xbox_dongle_cleanup();
     bt_adapter_cleanup();
     usb_hotplug_cleanup();
     vpad_cleanup_all();
