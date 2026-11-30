@@ -468,6 +468,19 @@
       </section>
     </div>
 
+    <section class="panel" aria-labelledby="hHap">
+      <h2><span id="hHap"></span><span class="pill" id="hapPill">—</span></h2>
+      <div class="note" id="hapNote"></div>
+      <div class="actions">
+        <button type="button" id="btnHap"></button>
+      </div>
+      <label class="gate-row" style="display:flex;align-items:center;gap:10px;margin-top:10px">
+        <span id="hapGateLbl"></span>
+        <input type="range" id="hapGate" min="2" max="30" value="8" step="1" style="flex:1">
+        <span class="v" id="hapGateVal" style="min-width:3ch;text-align:right">8</span>
+      </label>
+    </section>
+
     <section class="panel" aria-labelledby="hBt">
       <h2><span id="hBt"></span><span class="pill" id="btPill">—</span></h2>
       <div class="stats">
@@ -530,6 +543,7 @@
           : `Sem dados há ${s}s. Pela regra de inatividade (${lim} s), o slot é liberado a qualquer momento e a tela de perfil volta no próximo botão.`,
         quiet: 'Este controle só manda dados quando algo muda. Parado, os relatórios/s caem a zero, e isso é normal.',
         rumble: 'Testar vibração', kVib: 'Vibração do jogo', rumbleNone: 'O teste de vibração só funciona com controles Xbox no adaptador sem fio.',
+        hap: 'Háptico DualSense', hapNote: 'Converte o háptico DualSense do jogo em vibração nos controles Xbox. Experimental; desligado por padrão.', hapOn: 'Ativar', hapOff: 'Desativar', hapGateLbl: 'Limiar de impacto', hapOffPill: 'desl.',
         ps: 'Simular botão PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Parar o OmniPad',
         confirmStop: 'Parar o OmniPad? Os controles param de funcionar até você carregar o payload de novo.',
         confirmDropAll: 'Desconectar todos os controles virtuais?',
@@ -590,6 +604,7 @@
           : `No data for ${s}s. Under the idle rule (${lim} s), the slot is about to be released and the profile screen returns on the next press.`,
         quiet: 'This controller only sends data when something changes. Idle, reports/s drop to zero, which is normal.',
         rumble: 'Test rumble', kVib: 'Game vibration', rumbleNone: 'The rumble test only works with Xbox pads on the Wireless Adapter.',
+        hap: 'DualSense haptics', hapNote: 'Turns a game’s DualSense haptics into rumble on Xbox pads. Experimental; off by default.', hapOn: 'Enable', hapOff: 'Disable', hapGateLbl: 'Impact gate', hapOffPill: 'off',
         ps: 'Simulate PS button', drop: 'Disconnect slot', dropAll: 'Disconnect all', stop: 'Stop OmniPad',
         confirmStop: 'Stop OmniPad? Controllers stop working until you load the payload again.',
         confirmDropAll: 'Disconnect all virtual controllers?',
@@ -650,6 +665,7 @@
           : `Sin datos desde hace ${s}s. Por la regla de inactividad (${lim} s), el slot se libera en cualquier momento y la pantalla de perfil vuelve con el siguiente botón.`,
         quiet: 'Este mando solo envía datos cuando algo cambia. En reposo, los informes/s bajan a cero, y es normal.',
         rumble: 'Probar vibración', kVib: 'Vibración del juego', rumbleNone: 'La prueba de vibración solo funciona con mandos Xbox en el adaptador inalámbrico.',
+        hap: 'Háptica DualSense', hapNote: 'Convierte la háptica DualSense del juego en vibración en los mandos Xbox. Experimental; desactivado por defecto.', hapOn: 'Activar', hapOff: 'Desactivar', hapGateLbl: 'Umbral de impacto', hapOffPill: 'no',
         ps: 'Simular botón PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Detener OmniPad',
         confirmStop: '¿Detener OmniPad? Los mandos dejarán de funcionar hasta que cargues el payload otra vez.',
         confirmDropAll: '¿Desconectar todos los mandos virtuales?',
@@ -710,6 +726,7 @@
           : `Aucune donnée depuis ${s}s. Selon la règle d’inactivité (${lim} s), le slot peut être libéré à tout moment et l’écran de profil reviendra au prochain bouton.`,
         quiet: 'Cette manette n’envoie des données que lorsque quelque chose change. Au repos, les rapports/s tombent à zéro, c’est normal.',
         rumble: 'Tester la vibration', kVib: 'Vibration du jeu', rumbleNone: 'Le test de vibration ne fonctionne qu’avec les manettes Xbox sur l’adaptateur sans fil.',
+        hap: 'Retour haptique DualSense', hapNote: 'Transforme le retour haptique DualSense du jeu en vibration sur les manettes Xbox. Expérimental ; désactivé par défaut.', hapOn: 'Activer', hapOff: 'Désactiver', hapGateLbl: 'Seuil d’impact', hapOffPill: 'off',
         ps: 'Simuler le bouton PS', drop: 'Déconnecter le slot', dropAll: 'Tout déconnecter', stop: 'Arrêter OmniPad',
         confirmStop: 'Arrêter OmniPad ? Les manettes ne fonctionneront plus tant que le payload ne sera pas relancé.',
         confirmDropAll: 'Déconnecter toutes les manettes virtuelles ?',
@@ -770,6 +787,7 @@
           : `Seit ${s}s keine Daten. Nach der Inaktivitätsregel (${lim} s) wird der Slot jeden Moment frei, und beim nächsten Tastendruck kommt der Profilbildschirm zurück.`,
         quiet: 'Dieser Controller sendet nur Daten, wenn sich etwas ändert. Im Ruhezustand fallen die Berichte/s auf null, das ist normal.',
         rumble: 'Vibration testen', kVib: 'Vibration vom Spiel', rumbleNone: 'Der Vibrationstest funktioniert nur mit Xbox-Controllern am Wireless Adapter.',
+        hap: 'DualSense-Haptik', hapNote: 'Wandelt die DualSense-Haptik eines Spiels in Vibration auf Xbox-Controllern um. Experimentell; standardmäßig aus.', hapOn: 'Aktivieren', hapOff: 'Deaktivieren', hapGateLbl: 'Aufprall-Schwelle', hapOffPill: 'aus',
         ps: 'PS-Taste simulieren', drop: 'Slot trennen', dropAll: 'Alle trennen', stop: 'OmniPad beenden',
         confirmStop: 'OmniPad beenden? Die Controller funktionieren erst wieder, wenn du das Payload neu lädst.',
         confirmDropAll: 'Alle virtuellen Controller trennen?',
@@ -830,6 +848,7 @@
           : `Нет данных ${s} с. По правилу простоя (${lim} с) слот может освободиться в любой момент, и при следующем нажатии вернётся экран профиля.`,
         quiet: 'Этот контроллер отправляет данные только при изменениях. В покое отчёты/с падают до нуля, это нормально.',
         rumble: 'Проверить вибрацию', kVib: 'Вибрация от игры', rumbleNone: 'Проверка вибрации работает только с геймпадами Xbox на беспроводном адаптере.',
+        hap: 'Отдача DualSense', hapNote: 'Превращает тактильную отдачу DualSense из игры в вибрацию на геймпадах Xbox. Экспериментально; по умолчанию выключено.', hapOn: 'Включить', hapOff: 'Выключить', hapGateLbl: 'Порог удара', hapOffPill: 'выкл.',
         ps: 'Имитировать кнопку PS', drop: 'Отключить слот', dropAll: 'Отключить все', stop: 'Остановить OmniPad',
         confirmStop: 'Остановить OmniPad? Контроллеры не будут работать, пока вы снова не загрузите payload.',
         confirmDropAll: 'Отключить все виртуальные контроллеры?',
@@ -890,6 +909,7 @@
           : `${s}秒間データがありません。無操作ルール (${lim}秒) により、スロットはまもなく解放され、次にボタンを押すとプロフィール画面に戻ります。`,
         quiet: 'このコントローラーは変化があるときだけデータを送ります。操作していないとレポート/秒は0になりますが、正常です。',
         rumble: '振動テスト', kVib: 'ゲームの振動', rumbleNone: '振動テストはワイヤレスアダプターに接続したXboxコントローラーでのみ動作します。',
+        hap: 'DualSenseハプティクス', hapNote: 'ゲームのDualSenseハプティクスをXboxパッドの振動に変換します。実験的機能で、既定ではオフです。', hapOn: '有効化', hapOff: '無効化', hapGateLbl: '衝撃しきい値', hapOffPill: 'オフ',
         ps: 'PSボタンを再現', drop: 'スロットを切断', dropAll: 'すべて切断', stop: 'OmniPadを停止',
         confirmStop: 'OmniPadを停止しますか? ペイロードを再度読み込むまでコントローラーは使えません。',
         confirmDropAll: '仮想コントローラーをすべて切断しますか?',
@@ -1005,6 +1025,8 @@
       $('kUp').textContent = T.kUp; $('kConn').textContent = T.kConn; $('kState').textContent = T.kState; $('kBat').textContent = T.kBat;
       $('btnPS').textContent = T.ps; $('btnDrop').textContent = T.drop;
       $('btnRumble').textContent = T.rumble; $('kVib').textContent = T.kVib; $('rumbleNote').textContent = '';
+      $('hHap').textContent = T.hap; $('hapNote').textContent = T.hapNote; $('hapGateLbl').textContent = T.hapGateLbl;
+      if (last) renderHaptics(last);
       $('btnDropAll').textContent = T.dropAll; $('btnStop').textContent = T.stop;
       $('logFilter').placeholder = T.filter; $('btnClear').textContent = T.clear;
       $('btnPause').textContent = logPaused ? T.resume : T.pause;
@@ -1302,9 +1324,18 @@
       $('start').style.display = used ? 'none' : '';
     }
 
+    function renderHaptics(d) {
+      const on = !!d.haptic_on;
+      const btn = $('btnHap');
+      btn.textContent = on ? T.hapOff : T.hapOn;
+      btn.classList.toggle('on', on);
+      $('hapPill').textContent = on ? (d.haptic_found ? String(d.haptic) : '…') : T.hapOffPill;
+    }
+
     function render(d) {
       renderBt(d.bt);
       renderStatus(d);
+      renderHaptics(d);
       $('ver').textContent = `v${d.version} · build ${d.build} · ${T.up} ${fmtDur(d.uptime_ms)}`;
       $('foot').textContent = `OmniPad CE v${d.version} (build ${d.build})`;
 
@@ -1728,6 +1759,19 @@
           if (r.status !== 'rumbling') $('rumbleNote').textContent = T.rumbleNone;
         } catch (e) { /* surfaced by the link indicator */ }
       });
+      $('btnHap').addEventListener('click', async () => {
+        const on = last && last.haptic_on;
+        try {
+          const r = await (await fetch(`/api/haptics?enabled=${on ? 0 : 1}`, { method: 'POST' })).json();
+          if (last) { last.haptic_on = r.enabled; renderHaptics(last); }
+          $('hapGate').value = r.gate; $('hapGateVal').textContent = r.gate;
+        } catch (e) { /* surfaced by the link indicator */ }
+      });
+      $('hapGate').addEventListener('input', () => { $('hapGateVal').textContent = $('hapGate').value; });
+      $('hapGate').addEventListener('change', () => post(`/api/haptics?gate=${$('hapGate').value}`));
+      /* Sync the slider to the payload's current gate (a no-arg post returns the live params). */
+      fetch('/api/haptics', { method: 'POST' }).then(r => r.json())
+        .then(r => { $('hapGate').value = r.gate; $('hapGateVal').textContent = r.gate; }).catch(() => {});
       $('btnDropAll').addEventListener('click', () => { if (confirm(T.confirmDropAll)) post('/api/disconnect?slot=-1'); });
       $('btnStop').addEventListener('click', () => { if (confirm(T.confirmStop)) post('/api/exit'); });
       $('btnBtPair').addEventListener('click', () => {

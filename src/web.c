@@ -5,6 +5,7 @@
 #include "usb_hotplug.h"
 #include "bt_adapter.h"
 #include "shellui_inject.h"
+#include "haptics.h"
 #include "version.h"
 #include "log.h"
 #include "rest.h"
@@ -279,8 +280,10 @@ static void handle_client(int cfd)
         long now = now_ms();
         char json[8192];
         int jlen = snprintf(json, sizeof(json),
-            "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,\"slots\":[",
-            ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now);
+            "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,"
+            "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,\"slots\":[",
+            ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now,
+            haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled());
 
         for (int i = 0; i < MAX_SLOTS; i++) {
             vpad_slot_info_t info;
@@ -414,6 +417,25 @@ static void handle_client(int cfd)
         int found = xbox_dongle_test_rumble(p ? atoi(p + 5) : -1, pl ? atoi(pl + 6) : 60, ps ? atoi(ps + 6) : 60,
                                             pm ? atoi(pm + 3) : 800);
         const char *ok = found ? "{\"status\":\"rumbling\"}" : "{\"status\":\"no_xbox_pad\"}";
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/haptics", 17) == 0) {
+        /* Live tuning of DualSense-haptics -> rumble, so feel can be dialed in without redeploying.
+         * e.g. POST /api/haptics?gain=6000&gate=4&mode=1&decay=65&enabled=1 (absent fields unchanged) */
+        char *pg = strstr(req, "gain="), *pt = strstr(req, "gate="), *pmd = strstr(req, "mode=");
+        char *pd = strstr(req, "decay="), *pe = strstr(req, "enabled=");
+        if (pe) haptics_set_enabled(atoi(pe + 8));
+        haptics_set_params(pg ? atoi(pg + 5) : 0, pt ? atoi(pt + 5) : -1,
+                           pmd ? atoi(pmd + 5) : -1, pd ? atoi(pd + 6) : -1);
+        int gain = 0, gate = 0, mode = 0, decay = 0;
+        haptics_get_params(&gain, &gate, &mode, &decay);
+        char ok[160];
+        snprintf(ok, sizeof(ok),
+            "{\"gain\":%d,\"gate\":%d,\"mode\":%d,\"decay\":%d,\"enabled\":%d,\"found\":%d}",
+            gain, gate, mode, decay, haptics_enabled(), haptics_found());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

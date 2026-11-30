@@ -4,6 +4,7 @@
 #include "pad_drivers.h"
 #include "pad_types.h"
 #include "log.h"
+#include "haptics.h"
 #include "rest.h"
 #include "ui_text.h"
 #include "util.h"
@@ -1042,6 +1043,13 @@ static void forward_rumble(xb_dev_t *d)
             m[1] = (uint8_t)(fb.small * 100 / 255);
             m[2] = trigger_effect_level(fb.l2_effect, c->last.l2);
             m[3] = trigger_effect_level(fb.r2_effect, c->last.r2);
+            /* Add DualSense haptics (an audio signal the classic motor bytes never carry) as an
+             * envelope on top of classic rumble. The buffer is a single global stream, so for now
+             * it drives every Xbox pad; fine for one pad, approximate with several. */
+            int hap = haptics_level() * 100 / 255;
+            if (hap > m[0]) m[0] = (uint8_t)hap;         /* big (low-freq) motor */
+            int hap_small = hap * 3 / 4;
+            if (hap_small > m[1]) m[1] = (uint8_t)hap_small; /* some on the small motor for texture */
         }
         if (memcmp(m, c->rumble, sizeof(m)) == 0) continue;
         uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, m[2], m[3], m[0], m[1], 0xff, 0x00, 0xeb };
@@ -1416,7 +1424,7 @@ static void run(xb_dev_t *d)
 {
     log_line("xbox: adapter ready; press its button, then the pair button on the pad");
     set_led(d, LED_OFF);
-    long stats_at = now_ms(), rumble_at = 0;
+    long stats_at = now_ms(), rumble_at = 0, haptics_at = 0;
     while (!g_xb.stop && !d->gone) {
         if (pump(d, 10) < 0) break;
         while (d->rxq_count && !d->gone) {
@@ -1428,6 +1436,13 @@ static void run(xb_dev_t *d)
         long now = now_ms();
         if (now - rumble_at >= 20) {
             rumble_at = now;
+            /* Keep the DualSense-haptics envelope fresh while the feature is on: locate the buffer
+             * once (retry slowly until orbis_audiod is up), then sample it every 20 ms. Nothing
+             * touches orbis_audiod while haptics are off (the default). */
+            if (haptics_enabled()) {
+                if (haptics_found()) haptics_poll();
+                else if (now - haptics_at > 2000) { haptics_at = now; haptics_init(); }
+            }
             forward_rumble(d);
         }
         if (d->pairing && now > d->pairing_until) toggle_pairing(d, 0);
