@@ -48,7 +48,17 @@ The official DualSense stays player 1 on the console's own radio. OmniPad never 
 
 Not supported: the touchpad as a surface (it works as a single click).
 
-**Rumble.** The game's vibration reaches Xbox pads on the Xbox Wireless Adapter (see below) and these pads on USB: XInput pads, on a cable or their own 2.4 GHz dongle (tested on a PS5, FW 11.40, with a GameSir pad both ways), Xbox One and Series pads on a cable, which also get trigger effects on their trigger motors (tested on a PS5, FW 11.40, with a Series pad), and the DualShock 4 (written from the spec, not yet tested on a console). Audio at a pad's 3.5 mm jack needs the Xbox Wireless Adapter: a pad on a cable gets none. Bluetooth pads, the Xbox 360 wireless receiver, the Switch Pro and generic HID pads get none yet. A game's DualSense haptics are turned into rumble on the same pads, for games that send little or no classic vibration: **DualSense haptics** on the dashboard switches it off and sets how strong a moment must be to reach the motors.
+**Rumble and audio on other pads.** What a game sends to a DualSense reaches these pads, tested on a PS5 on FW 11.40:
+
+| Pad | Rumble | Trigger effects | DualSense haptics as rumble | Audio at the pad's 3.5 mm jack |
+|---|---|---|---|---|
+| Xbox Series on the Xbox Wireless Adapter | ✅ | ✅ | ✅ | ✅ |
+| Xbox Series on a USB cable | ✅ | ✅ | ✅ | ✅ |
+| XInput pads, on a cable or their own 2.4 GHz dongle (tested with a GameSir pad) | ✅ | no trigger motors | ✅ | no jack |
+| DualShock 4 on a USB cable | 🟡 written from the spec, not yet tested | — | 🟡 | — |
+| Bluetooth pads, Xbox 360 wireless receiver, Switch Pro, generic HID pads | not yet | — | not yet | — |
+
+Trigger effects play as a buzz on the trigger motors: the triggers do not push back. Haptics as rumble is for games that send little or no classic vibration, and is on by default. Both it and the jack audio are set under **DualSense haptics** and **Controller jack audio** on the dashboard, and they are described under [Xbox Wireless Adapter](#xbox-wireless-adapter) below.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
@@ -100,14 +110,14 @@ The adapter runs firmware that Windows uploads to it, and OmniPad can't ship tha
 
 If the file is missing, a notification says so. Over the adapter, Share is the touchpad, as on the cable, and the dashboard shows the battery.
 
-Pads on the adapter also get what the game sends to a DualSense:
+Xbox pads, on the adapter or on a USB cable, also get what the game sends to a DualSense:
 
 - **Rumble:** the game's vibration plays on the pad's two motors.
 - **Trigger effects:** adaptive-trigger effects play on the trigger motors of pads that have them (Xbox One and Series). The triggers buzz; they do not push back.
 - **DualSense haptics as rumble:** games that only send haptics, and no classic vibration, still shake the pad. It is on by default: **DualSense haptics** on the dashboard switches it off, and its impact gate sets how strong a moment must be to reach the motors. The choice stays saved across restarts.
-- **Audio at the 3.5 mm jack:** plug a headset or a transducer into the pad and it plays the game's sound, the DualSense haptic signal, or both. Both are on by default, and nothing is sent until something is plugged in. **Controller jack audio** on the dashboard has a switch and a volume for each, and they stay saved across restarts. The microphone is not used.
+- **Audio at the 3.5 mm jack:** plug a headset or a transducer into the pad and it plays the game's sound, the DualSense haptic signal, or both. Both are on by default, and nothing is sent until something is plugged in. **Controller jack audio** on the dashboard has a switch and a volume for each, and they stay saved across restarts. One pad on a cable plays at a time. The microphone is not used.
 
-These were tested on FW 11.40 with a Series pad. Haptics and jack audio read the console's audio service's memory, so another firmware may not have them: the pad then works as before, without them.
+These were tested on FW 11.40 with a Series pad, on the adapter and on a cable. Haptics and jack audio read the console's audio service's memory, so another firmware may not have them: the pad then works as before, without them.
 
 ## Mapping buttons (optional)
 
@@ -121,7 +131,7 @@ On the PS5 itself, open the **OmniPad** icon in the **Media** tab. It is install
 
 - **Controller test:** a DualSense drawing lights up the buttons, sticks and triggers you press.
 - **Connection health:** reports per second, time since the last report, battery and the slot state on the console. Pads that do not report their battery say so, instead of showing a made-up level.
-- **Xbox Wireless Adapter:** a rumble test per pad, DualSense haptics as rumble, and the audio sent to the pad's 3.5 mm jack.
+- **Rumble and audio:** a rumble test and a trigger-motor test per pad, DualSense haptics as rumble, and the audio sent to an Xbox pad's 3.5 mm jack.
 - **Bluetooth:** the adapter, its address, the paired and connected pads, plus buttons to pair or to forget the paired pads.
 - **Live log:** with filters for USB, Bluetooth, slots and errors.
 - **Actions:** simulate the PS button, free a slot, or stop OmniPad.
