@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -205,10 +206,27 @@ enum { EVT_BUTTON = 0x04, EVT_PACKET_RX = 0x0c, EVT_CLIENT_LOST = 0x0e };
 enum { CLIENT_PAIR_REQ = 0x01, CLIENT_PAIR_RESP = 0x02, CLIENT_ENABLE_ENCRYPTION = 0x10 };
 
 /* GIP */
-enum { GIP_ACK = 0x01, GIP_ANNOUNCE = 0x02, GIP_STATUS = 0x03, GIP_POWER = 0x05, GIP_GUIDE = 0x07,
-       GIP_RUMBLE = 0x09, GIP_LED = 0x0a, GIP_INPUT = 0x20 };
+enum { GIP_ACK = 0x01, GIP_ANNOUNCE = 0x02, GIP_STATUS = 0x03, GIP_IDENTIFY = 0x04, GIP_POWER = 0x05,
+       GIP_GUIDE = 0x07, GIP_AUDIO_CTRL = 0x08, GIP_RUMBLE = 0x09, GIP_LED = 0x0a,
+       GIP_INPUT = 0x20, GIP_AUDIO_SAMPLES = 0x60 };
 #define GIP_OPT_ACK_REQ     0x10
 #define GIP_OPT_INTERNAL    0x20
+
+/* Headset-audio sub-protocol (ported from xone bus/protocol.c). A pad spawns a separate GIP
+ * client (non-zero low-nibble id, GIP_OPT_INTERNAL set) when something is plugged into its 3.5mm
+ * jack; streaming PCM to that client plays out the jack. See research notes / feat/xbox-pad-audio. */
+#define GIP_AUD_SUB_FORMAT  0x02        /* GIP_AUDIO_CTRL subcommand: set format {in,out} */
+#define GIP_AUD_SUB_VOLUME  0x03        /* GIP_AUDIO_CTRL subcommand: set volume + mute byte */
+#define GIP_AUD_UNMUTED     0x04        /* mute byte that opens the jack */
+#define GIP_AUD_FMT_16K_MONO   0x05
+#define GIP_AUD_FMT_24K_MONO   0x09
+#define GIP_AUD_FMT_48K_STEREO 0x10
+#define XB_Q_DATA           0x00        /* dongle TX queue selector (header byte 2) */
+#define XB_Q_AUDIO          0x02        /* audio rides a separate QoS queue */
+#define GIP_AUDIO_MS        8           /* one audio buffer every 8 ms */
+
+/* Headset-audio handshake state (per pad). */
+enum { HS_NONE = 0, HS_IDENTIFY, HS_FORMAT, HS_POWER, HS_VOLUME, HS_STREAM };
 
 typedef struct {
     uint8_t index, band, bandwidth, group, scan, power;
@@ -252,6 +270,16 @@ typedef struct {
     uint8_t     battery, battery_known, charging;
     long        slot_wait_logged;
     uint8_t     rumble[4];      /* last sent, 0-100: large, small, left trigger, right trigger */
+    /* Headset audio out (-> 3.5mm jack). Only runs while the tone test is on. */
+    uint8_t     hs_id;          /* headset GIP client id (low nibble); 0 = no headset seen */
+    uint8_t     hs_seq;         /* sequence for headset control packets */
+    uint8_t     hs_aseq;        /* sequence for audio-sample packets (1..255, skips 0) */
+    int         hs_state;       /* HS_* */
+    long        hs_at;          /* time of the last state change, for the staged delays */
+    long        hs_pump_at;     /* next audio frame due (ms) */
+    uint8_t     hs_in, hs_out;  /* negotiated audio format bytes */
+    int         hs_rate, hs_ch, hs_frame; /* derived from hs_out: rate, channels, bytes/8ms */
+    double      hs_phase;       /* tone-generator phase */
 } xb_client_t;
 
 typedef struct {
@@ -303,6 +331,9 @@ static struct {
     int             test_slot;      /* dashboard rumble test: virtual slot, levels 0-100, end time */
     uint8_t         test_level[2];
     long            test_until;
+    volatile int    tone;           /* headset-audio test tone: play a 440 Hz tone out the 3.5mm jack */
+    volatile int    hs_detected;    /* a headset client was seen on some pad (for the dashboard) */
+    volatile int    hs_streaming;   /* at least one headset reached the streaming state */
 } g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1 };
 
 static xb_dev_t g_dev;
@@ -877,12 +908,14 @@ static int toggle_pairing(xb_dev_t *d, int on)
     return 1;
 }
 
-/* A GIP packet for pad `wcid`, carried in a QoS data frame from the adapter */
-static int send_gip(xb_dev_t *d, int wcid, const uint8_t *gip, int len)
+/* A GIP packet for pad `wcid`, carried in a QoS data frame from the adapter. `queue` selects the
+ * adapter's TX queue (XB_Q_DATA for input/rumble/control, XB_Q_AUDIO for audio samples). */
+static int send_gip_q(xb_dev_t *d, int wcid, const uint8_t *gip, int len, uint8_t queue)
 {
     xb_client_t *c = &d->clients[wcid - 1];
     uint8_t *p = PAYLOAD(d);
     memset(p, 0, 8);
+    p[2] = queue;
     p[3] = (uint8_t)(wcid - 1);
     /* The chip strips the 2 pad bytes: the TXWI length leaves them out (xone_dongle_prep_packet) */
     put_txwi(p + 8, 5u << 5, 0x01, (uint8_t)(wcid - 1), QOS_HDR_LEN + len);
@@ -893,6 +926,11 @@ static int send_gip(xb_dev_t *d, int wcid, const uint8_t *gip, int len)
     h[26] = h[27] = 0;                          /* padding */
     memcpy(h + QOS_HDR_LEN + 2, gip, (size_t)len);
     return send_cmd(d, 0, 8 + TXWI_LEN + QOS_HDR_LEN + 2 + len);
+}
+
+static int send_gip(xb_dev_t *d, int wcid, const uint8_t *gip, int len)
+{
+    return send_gip_q(d, wcid, gip, len, XB_Q_DATA);
 }
 
 static uint8_t next_seq(xb_client_t *c)
@@ -934,6 +972,7 @@ static void drop_client(xb_dev_t *d, int wcid, const char *why)
 
     int connected = 0;
     for (int i = 0; i < XB_MAX_CLIENTS; i++) connected |= d->clients[i].used;
+    if (!connected) { g_xb.hs_detected = 0; g_xb.hs_streaming = 0; }
     if (!connected && !d->pairing) set_led(d, LED_OFF);
 }
 
@@ -1073,6 +1112,185 @@ int xbox_dongle_test_rumble(int vslot, int large, int small, int ms)
     return found;
 }
 
+void xbox_dongle_set_tone(int on)
+{
+    g_xb.tone = on ? 1 : 0;
+    if (!on) g_xb.hs_streaming = 0;
+    log_line("xbox: headset audio test tone %s", on ? "ON" : "off");
+}
+int xbox_dongle_tone(void) { return g_xb.tone; }
+int xbox_dongle_headset_detected(void) { return g_xb.hs_detected; }
+int xbox_dongle_headset_streaming(void) { return g_xb.hs_streaming; }
+
+/* ------------------------------------------------------------------ *
+ * Headset audio out: stream PCM to a pad's 3.5mm jack.
+ * Ported from xone bus/protocol.c + driver/headset.c. When something is plugged into an Xbox
+ * pad's jack, the pad spawns a second GIP client (non-zero low-nibble id, GIP_OPT_INTERNAL set).
+ * We negotiate a format, power it on, unmute, then feed one S16LE buffer every 8 ms on the audio
+ * queue. This prototype plays a 440 Hz tone to prove the jack unmutes; the haptic signal comes
+ * later. Off unless the tone test is switched on.
+ * ------------------------------------------------------------------ */
+static uint8_t hs_next_seq(xb_client_t *c)
+{
+    if (c->hs_seq == 0) c->hs_seq = 1;
+    return c->hs_seq++;
+}
+
+/* Derive rate/channels and the bytes carried in one 8 ms buffer from the out-format byte. */
+static void hs_set_format(xb_client_t *c, uint8_t out_fmt)
+{
+    switch (out_fmt) {
+    case GIP_AUD_FMT_16K_MONO: c->hs_rate = 16000; c->hs_ch = 1; break;
+    case GIP_AUD_FMT_24K_MONO: c->hs_rate = 24000; c->hs_ch = 1; break;
+    default: out_fmt = GIP_AUD_FMT_48K_STEREO; c->hs_rate = 48000; c->hs_ch = 2; break;
+    }
+    c->hs_out = out_fmt;
+    c->hs_frame = c->hs_rate * c->hs_ch * 2 * GIP_AUDIO_MS / 1000;   /* S16 = 2 bytes/sample */
+}
+
+static void hs_send_identify(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t p[4] = { GIP_IDENTIFY, (uint8_t)(GIP_OPT_INTERNAL | c->hs_id), hs_next_seq(c), 0 };
+    send_gip(d, wcid, p, sizeof(p));
+}
+
+static void hs_send_format(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t p[7] = { GIP_AUDIO_CTRL, (uint8_t)(GIP_OPT_INTERNAL | c->hs_id), hs_next_seq(c),
+                     3, GIP_AUD_SUB_FORMAT, c->hs_in, c->hs_out };
+    send_gip(d, wcid, p, sizeof(p));
+}
+
+static void hs_send_power(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t p[5] = { GIP_POWER, (uint8_t)(GIP_OPT_INTERNAL | c->hs_id), hs_next_seq(c), 1, 0x00 };
+    send_gip(d, wcid, p, sizeof(p));
+}
+
+/* Set volume with the unmuted flag — this is what opens the jack. */
+static void hs_send_unmute(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t p[12] = { GIP_AUDIO_CTRL, (uint8_t)(GIP_OPT_INTERNAL | c->hs_id), hs_next_seq(c),
+                      8, GIP_AUD_SUB_VOLUME, GIP_AUD_UNMUTED, 100, 50, 100, 0x00, 0x00, 0x00 };
+    send_gip(d, wcid, p, sizeof(p));
+}
+
+/* Build one audio-samples packet: GIP header (varint length, padded to even) + 440 Hz S16LE PCM. */
+static int hs_build_audio(uint8_t *buf, xb_client_t *c)
+{
+    int n = 0;
+    buf[n++] = GIP_AUDIO_SAMPLES;
+    buf[n++] = (uint8_t)(GIP_OPT_INTERNAL | c->hs_id);
+    do { c->hs_aseq++; } while (c->hs_aseq == 0);        /* 1..255, never 0 */
+    buf[n++] = c->hs_aseq;
+    uint32_t v = (uint32_t)c->hs_frame;                  /* varint(packet_length) */
+    for (;;) { buf[n] = (uint8_t)(v & 0x7f); if (v > 0x7f) buf[n] |= 0x80; v >>= 7; n++; if (!v) break; }
+    if (n % 2) { buf[n - 1] |= 0x80; buf[n++] = 0; }     /* header length must be even */
+    static const double TWO_PI = 6.28318530717958647692;
+    int frames = c->hs_frame / (2 * c->hs_ch);
+    double step = TWO_PI * 440.0 / (double)c->hs_rate;
+    for (int i = 0; i < frames; i++) {
+        int16_t s = (int16_t)(sin(c->hs_phase) * 9000.0);
+        c->hs_phase += step; if (c->hs_phase > TWO_PI) c->hs_phase -= TWO_PI;
+        for (int ch = 0; ch < c->hs_ch; ch++) {
+            buf[n++] = (uint8_t)(s & 0xff);
+            buf[n++] = (uint8_t)((s >> 8) & 0xff);
+        }
+    }
+    return n;
+}
+
+/* A GIP packet addressed to a pad's headset client (non-zero id): drive the handshake. */
+static void hs_handle_gip(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *g, int len, uint8_t opt)
+{
+    uint8_t cmd = g[0];
+    if (!c->hs_id) {
+        c->hs_id = opt & 0x0f;
+        g_xb.hs_detected = 1;
+        log_line("xbox: pad %d headset client %u appeared (plug in the jack)", wcid, c->hs_id);
+    }
+    int hlen = (g[3] & 0x80) ? 6 : 4;           /* even-padded GIP header */
+    const uint8_t *pl = g + hlen;
+    int pllen = len - hlen;
+    if (pllen < 0) return;
+
+    if (cmd == GIP_IDENTIFY && pllen >= 22) {
+        /* descriptor: 16 unknown bytes, then 8 le16 offsets; audio_formats is the 3rd (bytes 20-21) */
+        unsigned off = (unsigned)pl[20] | ((unsigned)pl[21] << 8);
+        unsigned upllen = (unsigned)pllen;              /* pllen >= 22 here */
+        if (off && off + 1u < upllen) {
+            uint8_t count = pl[off];
+            if (count && off + 1u + (unsigned)count * 2u <= upllen) {
+                c->hs_in = pl[off + 1];
+                hs_set_format(c, pl[off + 2]);
+                log_line("xbox: pad %d headset formats=%u in=%02x out=%02x (%d Hz, %d ch)",
+                         wcid, count, c->hs_in, c->hs_out, c->hs_rate, c->hs_ch);
+                if (g_xb.tone && c->hs_state <= HS_IDENTIFY) {
+                    hs_send_format(d, wcid, c); c->hs_state = HS_FORMAT; c->hs_at = now_ms();
+                }
+            }
+        }
+    } else if (cmd == GIP_AUDIO_CTRL && pllen >= 1) {
+        if (pl[0] == GIP_AUD_SUB_FORMAT && pllen >= 3 && c->hs_state == HS_FORMAT) {
+            if (pl[2] != c->hs_out) {           /* device proposes a different format: adopt and resend */
+                c->hs_in = pl[1]; hs_set_format(c, pl[2]); hs_send_format(d, wcid, c); c->hs_at = now_ms();
+            } else {                            /* accepted */
+                c->hs_state = HS_POWER; c->hs_at = now_ms();
+            }
+        } else if (pl[0] == GIP_AUD_SUB_VOLUME && c->hs_state == HS_VOLUME) {
+            hs_send_unmute(d, wcid, c);
+            c->hs_state = HS_STREAM; c->hs_pump_at = now_ms(); g_xb.hs_streaming = 1;
+            log_line("xbox: pad %d headset streaming (tone)", wcid);
+        }
+    }
+}
+
+/* Advance the handshake on timers and, once streaming, feed the 8 ms audio pump. */
+static void hs_tick(xb_dev_t *d, int wcid, xb_client_t *c, long now)
+{
+    if (!g_xb.tone) { if (c->hs_state != HS_NONE) c->hs_state = HS_NONE; return; }
+    if (!c->hs_id) return;
+
+    switch (c->hs_state) {
+    case HS_NONE:
+        hs_send_identify(d, wcid, c); c->hs_state = HS_IDENTIFY; c->hs_at = now;
+        break;
+    case HS_IDENTIFY:
+        if (now - c->hs_at > 1200) {            /* no descriptor: assume a stereo headset and push on */
+            if (!c->hs_out) { c->hs_in = GIP_AUD_FMT_24K_MONO; hs_set_format(c, GIP_AUD_FMT_48K_STEREO); }
+            hs_send_format(d, wcid, c); c->hs_state = HS_FORMAT; c->hs_at = now;
+            log_line("xbox: pad %d headset identify timed out, assuming 48 kHz stereo", wcid);
+        }
+        break;
+    case HS_FORMAT:
+        if (now - c->hs_at > 1200) { c->hs_state = HS_POWER; c->hs_at = now; }  /* assume accepted */
+        break;
+    case HS_POWER:
+        if (now - c->hs_at > 1000) { hs_send_power(d, wcid, c); c->hs_state = HS_VOLUME; c->hs_at = now; }
+        break;
+    case HS_VOLUME:
+        if (now - c->hs_at > 1500) {            /* no volume report: unmute anyway */
+            hs_send_unmute(d, wcid, c);
+            c->hs_state = HS_STREAM; c->hs_pump_at = now; g_xb.hs_streaming = 1;
+            log_line("xbox: pad %d headset streaming (tone, unmuted without volume report)", wcid);
+        }
+        break;
+    case HS_STREAM: {
+        if (c->hs_frame <= 0 || c->hs_frame > 1536) break;
+        int sent = 0;
+        while (now >= c->hs_pump_at && sent < 4) {       /* catch up a little if we fell behind */
+            uint8_t pkt[6 + 1536];
+            int n = hs_build_audio(pkt, c);
+            if (send_gip_q(d, wcid, pkt, n, XB_Q_AUDIO) != 0) break;
+            c->hs_pump_at += GIP_AUDIO_MS; sent++;
+        }
+        if (now - c->hs_pump_at > 200) c->hs_pump_at = now;  /* far behind: resync */
+        break;
+    }
+    default: break;
+    }
+}
+
 static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
 {
     if (wcid < 1 || wcid > XB_MAX_CLIENTS || !d->clients[wcid - 1].used || len < 4) return;
@@ -1087,7 +1305,10 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
                             0x00, 0x00, 0x00, 0x00 };
         send_gip(d, wcid, ack, sizeof(ack));
     }
-    if (opt & 0x0f) return;                     /* an accessory, such as a headset */
+    if (opt & 0x0f) {                           /* an accessory, such as a headset on the 3.5mm jack */
+        hs_handle_gip(d, wcid, c, g, len, opt);
+        return;
+    }
 
     switch (cmd) {
     case GIP_ANNOUNCE:
@@ -1434,6 +1655,9 @@ static void run(xb_dev_t *d)
             process_packet(d, p->data, p->len);
         }
         long now = now_ms();
+        /* Headset-audio handshake + 8 ms tone pump, every loop (faster than the rumble cadence). */
+        for (int i = 0; i < XB_MAX_CLIENTS; i++)
+            if (d->clients[i].used) hs_tick(d, i + 1, &d->clients[i], now);
         if (now - rumble_at >= 20) {
             rumble_at = now;
             /* Keep the DualSense-haptics envelope fresh while the feature is on: locate the buffer
@@ -1528,5 +1752,9 @@ int xbox_dongle_init(void) { return 1; }
 void xbox_dongle_cleanup(void) {}
 int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
 int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
+void xbox_dongle_set_tone(int on) { (void)on; }
+int xbox_dongle_tone(void) { return 0; }
+int xbox_dongle_headset_detected(void) { return 0; }
+int xbox_dongle_headset_streaming(void) { return 0; }
 
 #endif

@@ -281,9 +281,11 @@ static void handle_client(int cfd)
         char json[8192];
         int jlen = snprintf(json, sizeof(json),
             "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,"
-            "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,\"slots\":[",
+            "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,"
+            "\"padaudio_on\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
             ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now,
-            haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled());
+            haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled(),
+            xbox_dongle_tone(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
 
         for (int i = 0; i < MAX_SLOTS; i++) {
             vpad_slot_info_t info;
@@ -436,6 +438,19 @@ static void handle_client(int cfd)
         snprintf(ok, sizeof(ok),
             "{\"gain\":%d,\"gate\":%d,\"mode\":%d,\"decay\":%d,\"enabled\":%d,\"found\":%d}",
             gain, gate, mode, decay, haptics_enabled(), haptics_found());
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/padaudio", 18) == 0) {
+        /* Prototype: play a 440 Hz test tone out an Xbox pad's 3.5mm jack to prove the audio path.
+         * e.g. POST /api/padaudio?tone=1 . Plug a headset/transducer into the pad first. */
+        char *pt = strstr(req, "tone=");
+        if (pt) xbox_dongle_set_tone(atoi(pt + 5));
+        char ok[128];
+        snprintf(ok, sizeof(ok), "{\"tone\":%d,\"jack\":%d,\"streaming\":%d}",
+                 xbox_dongle_tone(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

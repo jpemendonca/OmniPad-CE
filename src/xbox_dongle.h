@@ -16,4 +16,11 @@ int xbox_dongle_owns(const char *dev_path);
  * asks; 0 if no Xbox pad is on that slot */
 int xbox_dongle_test_rumble(int vslot, int large, int small, int ms);
 
+/* Prototype: route a 440 Hz test tone to the controller's 3.5mm jack (proves the audio path).
+ * `on` toggles it; off by default. A jack device (headset/transducer) must be plugged into the pad. */
+void xbox_dongle_set_tone(int on);
+int  xbox_dongle_tone(void);        /* 1 if the tone test is on */
+int  xbox_dongle_headset_detected(void);  /* 1 if a pad reported a headset client */
+int  xbox_dongle_headset_streaming(void); /* 1 if audio is being streamed to a jack */
+
 #endif /* XBOX_DONGLE_H */
