@@ -50,4 +50,14 @@ void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct);
  * the number of frames written (0 if the buffer isn't located). Locates the buffer on demand. */
 int haptics_audio_pull(int16_t *dst, int frames);
 
+/* Read lag (ms) behind the wall clock for the jack-audio haptic read — slide it to sit behind the
+ * mixer's write head for a clean, drift-free replay. */
+void haptics_set_audio_lag(int ms);
+int  haptics_audio_lag(void);
+
+/* Which pool buffer the jack-audio read follows: <0 = auto (loudest), else a fixed buffer index
+ * (0 = first real buffer). For A/B-ing which mixer-stage buffer is the true haptic output. */
+void haptics_set_follow_buf(int idx);
+int  haptics_follow_buf(void);
+
 #endif /* HAPTICS_H */

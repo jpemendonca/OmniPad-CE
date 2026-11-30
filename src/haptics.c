@@ -7,11 +7,13 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <time.h>
 
 #ifdef __PROSPERO__
 #include <sys/types.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
+#include <unistd.h>
 #include <ps5/mdbg.h>
 
 /* Where the haptic PCM lives inside orbis_audiod, found by A/B capture (driving vs menu).
@@ -30,6 +32,19 @@
 #define AUD_LIVE_LEN       0xe000u           /* ~56 KB span that fills while vibrating */
 #define COPY_CHUNK         0x4000u
 
+/* The live window is NOT a time-ordered 48 kHz ring. Offline A/B dumps + live diffs (see
+ * research notes, 2026-11-30) show a POOL of fixed buffers: the first 0xC00 bytes are always
+ * zero, then each 0xC00-byte buffer holds 3 grains of 256 float samples. The mixer rotates
+ * through a buffer's 3 grains (grain = 256 samples = 5.3 ms at 48 kHz), overwriting the oldest.
+ * Many buffers are duplicate copies of the same signal at different mixer stages. Reading a
+ * window straight across the pool splices unrelated 16 ms fragments -> the chop. Instead we
+ * FOLLOW ONE buffer, detect its newly-written grain per tick, and emit grains in order. */
+#define GRAIN_SAMP     256u
+#define BUF_GRAINS     3u
+#define BUF_SAMP       (GRAIN_SAMP * BUF_GRAINS)   /* 768 floats per buffer */
+#define BUF_BYTES      (BUF_SAMP * 4u)             /* 0xC00 */
+#define POOL_FIRST_OFF 0xC00u                      /* first real buffer (skip the zero head) */
+
 static int      g_pid      = -1;
 static uint64_t g_live_va  = 0;              /* VA of the live PCM window */
 static int      g_found    = 0;
@@ -47,6 +62,8 @@ static float g_gate      = 0.008f;           /* below this, silence (tuned: 0.00
 static float g_decay     = 0.65f;            /* envelope release (lower = punchier) */
 static int   g_mode      = 1;                /* 1 = transient (feel hits), 0 = mean (continuous) */
 static float g_base_rate = 0.03f;            /* baseline tracking speed (~0.03 => ~0.7 s) */
+static int   g_audio_lag_ms = 30;            /* jack-audio read lag behind the wall clock (ms) */
+static int   g_follow_buf    = -1;           /* jack-audio: which pool buffer to follow (-1 = auto/loudest) */
 
 static int read_dword(pid_t pid, uint64_t va, uint32_t *out)
 {
@@ -183,31 +200,113 @@ void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
     if (decay_pct)  *decay_pct  = (int)(g_decay * 100.0f + 0.5f);
 }
 
+void haptics_set_audio_lag(int ms) { g_audio_lag_ms = ms < 0 ? 0 : ms > 290 ? 290 : ms; }
+int haptics_audio_lag(void) { return g_audio_lag_ms; }
+
+/* Which pool buffer the jack-audio read follows: <0 = auto (loudest), else a fixed buffer index. */
+void haptics_set_follow_buf(int idx) { g_follow_buf = idx < 0 ? -1 : idx; }
+int  haptics_follow_buf(void) { return g_follow_buf; }
+
+
+/* Ordered FIFO of decoded haptic samples (grains appended in write order, drained by the pump). */
+#define HFIFO_SAMP 4096u
+static float    g_hfifo[HFIFO_SAMP];
+static uint32_t g_hf_w = 0, g_hf_r = 0, g_hf_n = 0;
+static int      g_hf_primed = 0;
+static float    g_prev_grains[BUF_SAMP];     /* last snapshot of the followed buffer */
+static int      g_last_grain = -1;           /* last grain index we consumed (-1 = not locked) */
+static int      g_seeded = 0;
+static uint32_t g_follow_off = 0;            /* byte offset of the followed buffer (0 = not chosen) */
+static int      g_silent_ticks = 0;
+
+static void hfifo_push(const float *s, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        g_hfifo[g_hf_w] = s[i];
+        g_hf_w = (g_hf_w + 1) % HFIFO_SAMP;
+        if (g_hf_n < HFIFO_SAMP) g_hf_n++;
+        else g_hf_r = (g_hf_r + 1) % HFIFO_SAMP;   /* overflow: drop oldest */
+    }
+}
+
+/* Pick the loudest buffer in the known-safe window as the one to follow (final-stage haptics is
+ * among the loudest; a duplicate/inverted twin of it still sounds identical). One bounded read. */
+static uint32_t pick_follow_off(void)
+{
+    static float win[AUD_LIVE_LEN / 4];
+    if (mdbg_copyout(g_pid, (intptr_t)g_live_va, win, AUD_LIVE_LEN) != 0) { g_found = 0; return POOL_FIRST_OFF; }
+    uint32_t best_off = POOL_FIRST_OFF; float best = -1.0f;
+    for (uint32_t off = POOL_FIRST_OFF; off + BUF_BYTES <= AUD_LIVE_LEN; off += BUF_BYTES) {
+        const float *b = win + off / 4;
+        float e = 0.0f;
+        for (uint32_t i = 0; i < BUF_SAMP; i++) e += b[i] * b[i];
+        if (e > best) { best = e; best_off = off; }
+    }
+    return best_off;
+}
+
 int haptics_audio_pull(int16_t *dst, int frames)
 {
     if (!g_found) { haptics_init(); return 0; }
     if (frames <= 0) return 0;
     if (frames > 1024) frames = 1024;
 
-    /* Replay the live haptic waveform (the detailed version — voices, tyres, impacts) with a
-     * seamless ring wrap and a lift so it is audible; the master volume scales it down. */
-    static uint32_t rd = 0;
-    static float fb[1024];
-    uint32_t need = (uint32_t)frames * 4;               /* float32 */
-    uint32_t first = AUD_LIVE_LEN - rd;
-    if (first > need) first = need;
-    if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + rd), fb, first) != 0) { g_found = 0; return 0; }
-    if (first < need && mdbg_copyout(g_pid, (intptr_t)g_live_va, (uint8_t *)fb + first, need - first) != 0) { g_found = 0; return 0; }
-    rd = (rd + need) % AUD_LIVE_LEN;
-
-    const float gain = 8.0f;
-    for (int i = 0; i < frames; i++) {
-        float f = fb[i];
-        if (f != f) f = 0.0f;
-        f *= gain;
-        if (f > 1.0f) f = 1.0f; else if (f < -1.0f) f = -1.0f;
-        dst[i] = (int16_t)(f * 32767.0f);
+    /* Decide which buffer to follow: a fixed index if the dashboard pinned one, else the loudest. */
+    if (g_follow_buf >= 0) {
+        uint32_t off = POOL_FIRST_OFF + (uint32_t)g_follow_buf * BUF_BYTES;
+        if (off + BUF_BYTES > AUD_LIVE_LEN) off = POOL_FIRST_OFF;
+        if (off != g_follow_off) { g_follow_off = off; g_last_grain = -1; g_seeded = 0; }
+    } else if (g_follow_off == 0 || g_silent_ticks > 250) {
+        g_follow_off = pick_follow_off();
+        g_last_grain = -1; g_seeded = 0; g_silent_ticks = 0;
     }
+
+    /* Read just the one followed buffer (3 KB) — a small steady read, lighter than the old window. */
+    float cur[BUF_SAMP];
+    if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + g_follow_off), cur, BUF_BYTES) != 0) { g_found = 0; return 0; }
+
+    /* Detect newly-written grain(s) and append them in rotation order (0->1->2->0...). */
+    if (!g_seeded) {
+        memcpy(g_prev_grains, cur, sizeof(cur));
+        g_seeded = 1; g_last_grain = -1;
+    } else if (g_last_grain < 0) {
+        /* Not yet locked: whichever grain changed is the current write position. */
+        for (uint32_t g = 0; g < BUF_GRAINS; g++) {
+            if (memcmp(cur + g * GRAIN_SAMP, g_prev_grains + g * GRAIN_SAMP, GRAIN_SAMP * 4) != 0) {
+                hfifo_push(cur + g * GRAIN_SAMP, GRAIN_SAMP);
+                memcpy(g_prev_grains + g * GRAIN_SAMP, cur + g * GRAIN_SAMP, GRAIN_SAMP * 4);
+                g_last_grain = (int)g;
+            }
+        }
+    } else {
+        int expected = (g_last_grain + 1) % (int)BUF_GRAINS;
+        for (int guard = 0; guard < (int)BUF_GRAINS; guard++) {
+            if (memcmp(cur + expected * GRAIN_SAMP, g_prev_grains + expected * GRAIN_SAMP, GRAIN_SAMP * 4) == 0)
+                break;
+            hfifo_push(cur + (uint32_t)expected * GRAIN_SAMP, GRAIN_SAMP);
+            memcpy(g_prev_grains + expected * GRAIN_SAMP, cur + (uint32_t)expected * GRAIN_SAMP, GRAIN_SAMP * 4);
+            g_last_grain = expected;
+            expected = (g_last_grain + 1) % (int)BUF_GRAINS;
+        }
+    }
+
+    /* Prime with ~2 grains of cushion so the pump never underflows on grain-rate jitter. */
+    if (!g_hf_primed && g_hf_n >= 2 * GRAIN_SAMP) g_hf_primed = 1;
+
+    int out = 0;
+    if (g_hf_primed) {
+        for (; out < frames && g_hf_n > 0; out++) {
+            float f = g_hfifo[g_hf_r];
+            g_hf_r = (g_hf_r + 1) % HFIFO_SAMP;
+            g_hf_n--;
+            f = tanhf(f * 8.0f);                 /* soft clip: no harsh distortion on loud hits */
+            dst[out] = (int16_t)(f * 32767.0f);
+        }
+        if (g_hf_n == 0) g_hf_primed = 0;        /* ran dry: re-prime before resuming */
+    }
+    for (int i = out; i < frames; i++) dst[i] = 0;   /* pad underflow / pre-prime with silence */
+
+    g_silent_ticks = (out == 0) ? g_silent_ticks + 1 : 0;
     return frames;
 }
 
@@ -225,5 +324,9 @@ void haptics_set_params(int gain, int gate_milli, int mode, int decay_pct)
 void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
 { if (gain) *gain = 0; if (gate_milli) *gate_milli = 0; if (mode) *mode = 0; if (decay_pct) *decay_pct = 0; }
 int haptics_audio_pull(int16_t *dst, int frames) { (void)dst; (void)frames; return 0; }
+void haptics_set_audio_lag(int ms) { (void)ms; }
+int haptics_audio_lag(void) { return 0; }
+void haptics_set_follow_buf(int idx) { (void)idx; }
+int haptics_follow_buf(void) { return -1; }
 
 #endif

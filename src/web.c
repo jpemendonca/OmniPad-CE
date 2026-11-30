@@ -446,13 +446,15 @@ static void handle_client(int cfd)
     else if (strncmp(req, "POST /api/padaudio", 18) == 0) {
         /* Prototype: play a 440 Hz test tone out an Xbox pad's 3.5mm jack to prove the audio path.
          * e.g. POST /api/padaudio?tone=1 . Plug a headset/transducer into the pad first. */
-        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test="), *plv = strstr(req, "level=");
+        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test="), *plv = strstr(req, "level="), *plg = strstr(req, "lag="), *pbf = strstr(req, "buf=");
         if (pm) xbox_dongle_set_audio_mode(atoi(pm + 5));
         if (plv) xbox_dongle_set_audio_level(atoi(plv + 6));
+        if (plg) haptics_set_audio_lag(atoi(plg + 4));
+        if (pbf) haptics_set_follow_buf(atoi(pbf + 4));   /* buf=-1 auto, else fixed pool buffer index */
         if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 9000 : 0);   /* test=1 => ~9 s melody */
-        char ok[160];
-        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"level\":%d,\"jack\":%d,\"streaming\":%d}",
-                 xbox_dongle_audio_mode(), xbox_dongle_audio_level(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
+        char ok[200];
+        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"level\":%d,\"lag\":%d,\"buf\":%d,\"jack\":%d,\"streaming\":%d}",
+                 xbox_dongle_audio_mode(), xbox_dongle_audio_level(), haptics_audio_lag(), haptics_follow_buf(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);
