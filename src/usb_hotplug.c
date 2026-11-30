@@ -194,7 +194,7 @@ static void audio_probe_after_fs(usb_slot_device_t *sdev, uint8_t iso_out)
 {
     static uint8_t buf[AUDIO_PROBE_FRAMES * AUDIO_PROBE_PKT];
     static uint32_t lens[AUDIO_PROBE_FRAMES];
-    static void *frame;
+    static void *frames[AUDIO_PROBE_FRAMES];   /* the kernel reads one pointer per frame, also for isochronous */
     if (!iso_out) { log_line("usb_hotplug: audio probe: no isochronous OUT endpoint to open"); return; }
 
     struct usb_fs_open op;
@@ -215,10 +215,10 @@ static void audio_probe_after_fs(usb_slot_device_t *sdev, uint8_t iso_out)
         uint8_t *p = buf + i * AUDIO_PROBE_PKT;
         p[0] = 0x60; p[1] = 0x21; p[2] = (uint8_t)(i + 1); p[3] = 0xc0; p[4] = 0x01;
         lens[i] = AUDIO_PROBE_PKT;
+        frames[i] = p;
     }
-    frame = buf;
     struct usb_fs_endpoint *ep = &sdev->endpoints[AUDIO_PROBE_INDEX];
-    ep->ppBuffer = &frame;
+    ep->ppBuffer = frames;
     ep->pLength = lens;
     ep->nFrames = AUDIO_PROBE_FRAMES;
     ep->flags = 0;
