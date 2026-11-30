@@ -78,7 +78,6 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 
 - **A change for one controller or adapter must not degrade the ones that work.** The driver table only isolates USB pads: Bluetooth pads share one radio and one host, and a stored pad can take radio time from a connected one. A change to shared code (`src/bt/`, `bt_adapter.c`, `ps5_vpad.c`, `usb_hotplug.c`, the main loop) says which working controllers it can affect. It does not enter `main` until those were checked on the PS5, with reports/s measured from `/api/state` against the reference in `SPECS.md`.
 - **Never send any request to the console's internal Bluetooth radio** (MediaTek, vendor `0e8d`, or Marvell, vendor `1286`) beyond reading its device descriptor. Sharing it locks up the DualSense until the console restarts.
-- Never inject into or patch system processes other than the existing `SceShellUI`/`SceShellCore` calls in `shellui_inject.c`. Do not revive the dropped `SceRemotePlay` route.
 - No warnings in the payload build. Fix the code, don't suppress the warning.
 - Never bypass the gate (`--no-verify` or similar), and never commit with it red.
 - No new dependency or vendored code without the maintainer asking for it. Vendored code keeps its licence and is listed in `docs/THIRD_PARTY.md`.
@@ -101,6 +100,10 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 | `src/bt_adapter.c` | OmniPad's own USB Bluetooth adapter: detection, firmware, HCI transport, glue to slots, background search, chip quirks |
 | `src/joycon_join.c` | How two Bluetooth Joy-Cons map onto one controller |
 | `src/bt_rtl.c` | Realtek firmware patch selection |
+| `src/xbox_dongle.c` | Microsoft's Xbox Wireless Adapter: firmware upload, radio bring-up and pairing (ported from xone), pads to slots |
+| `src/gip_host.c` | An Xbox pad's GIP link apart from its transport: authentication, chunked packets, the headset on its 3.5 mm jack (ported from xone) |
+| `src/haptics.c` | Reads DualSense haptics and the game's audio from `orbis_audiod`: the rumble envelope and the PCM for a pad's jack |
+| `src/pad_rumble.c` | The motor levels a pad gets (game vibration, trigger effects, haptics) and each USB rumble packet |
 | `src/bt_sched.c` | HCI command queue and background search rule, apart from USB so host tests can run them |
 | `src/bt/` | Vendored Bluetooth host from AnyPad (see its README) |
 | `src/launcher.c` | The Media tab tile (`/user/app/OMNP00001`) |

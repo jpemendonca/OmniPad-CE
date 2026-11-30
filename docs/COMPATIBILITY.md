@@ -25,7 +25,8 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 |---|---|:---:|---|
 | **Machenike G5 Pro / G5 Pro Max SE** | 2.4GHz USB Dongle or USB-C Cable | 🟢 **Verified on PS5 Hardware** | Fully tested & verified in real 3-player gameplay on FW 13.60. Instant plug & play. |
 | **ShanWan 2.4G Gamepad** | 2.4GHz USB Dongle (`1a34:f517`) | 🟢 **Verified on PS5 Hardware** | Dongle shared with Machenike; dispatches via native XInput report parser. |
-| **Microsoft Xbox Series X\|S** | USB-C Cable (`045e:0b12`) | 🟢 **Verified on PS5 Hardware (community)** | Decodes GIP input reports (`0x20`). On this cable, Share acts as the touchpad and can be changed with Map buttons. Also works over Bluetooth, see section 3. |
+| **Microsoft Xbox Series X\|S** | USB-C Cable (`045e:0b12`) | 🟢 **Verified on PS5 Hardware (community)** | Decodes GIP input reports (`0x20`). On this cable, Share acts as the touchpad and can be changed with Map buttons. Rumble, trigger effects, haptics as rumble and audio at the pad's 3.5 mm jack work on the cable too (PS5, FW 11.40). Also works over Bluetooth, see section 3. |
+| **Microsoft Xbox Series X\|S** | Xbox Wireless Adapter (`045e:02e6`) | 🟢 **Verified on PS5 Hardware** | FW 11.40, two pads at once. Needs `FW_ACC_00U.bin` copied to the console (see the README). The 48-byte GIP report is the same as on the cable: Share acts as the touchpad. Battery shown. Rumble, trigger effects on the trigger motors, DualSense haptics as rumble and audio at the pad's 3.5 mm jack (see the README). |
 | **Microsoft Xbox One** | Micro-USB Cable | 🟢 **Verified on PS5 Hardware (community)** | Same GIP decoder as the Series pad. A user confirmed it working on a cable (29 Nov). |
 | **Microsoft Xbox 360 Controller** | Wired USB Cable (`045e:028e`) | 🟡 **Experimental (Spec-Implemented)** | Standard XInput report parser and periodic LED keepalive implemented. |
 | **Sony DualShock 4** | Micro-USB Cable (`054c:05c4`/`09cc`) | 🟢 **Verified on PS5 Hardware (community)** | Verified with a CUH-ZCT1 (`054c:05c4`): 64-byte HID reports at 250Hz, buttons and sticks mapped correctly. `09cc` (CUH-ZCT2) not yet tested. Also works over Bluetooth, see section 3. |
@@ -55,9 +56,6 @@ Because Xbox controllers are among the most popular third-party controllers in t
 1. **Direct Wireless Bluetooth to the PS5:**
    - Modern Xbox One (Model 1708) and Xbox Series X\|S (Model 1914) controllers transmit over **Bluetooth Low Energy (BLE)** using Microsoft's implementation of the **Security Manager Protocol (SMP)** with AES-128 cryptographic pairing.
    - OmniPad never uses the console's internal radio. Over Bluetooth, an Xbox pad reaches OmniPad through a separate USB Bluetooth adapter (section 3). This is verified with a Series pad.
-2. **Official "Xbox Wireless Adapter for Windows" (Microsoft USB Dongle):**
-   - The official Microsoft wireless dongle uses a proprietary 2.4GHz Wi-Fi Direct radio protocol requiring complex kernel drivers (such as `xone` / `mt7612u` on Linux).
-   - This dongle is **NOT supported** by OmniPad or FreeBSD/ProsperoOS.
 
 ### ✅ What DOES Work:
 1. **Direct Wired USB-C / Micro-USB Cable:**
@@ -68,6 +66,9 @@ Because Xbox controllers are among the most popular third-party controllers in t
    - Plug the 8BitDo Wireless USB Adapter 2 into the PS5.
    - Pair your Xbox controller directly to the 8BitDo adapter by holding the pairing button on both devices.
    - The 8BitDo adapter acts as an active hardware bridge, translating Xbox inputs into USB signals that OmniPad recognizes instantly.
+3. **Official "Xbox Wireless Adapter for Windows" (Microsoft USB Dongle):**
+   - The adapter is a MediaTek MT7612U radio running Microsoft's firmware. OmniPad uploads that firmware (`FW_ACC_00U.bin`, copied to the console by the user), brings the radio up and speaks GIP to the pads, as the `xone` Linux driver does.
+   - Press the adapter's button, then hold the pad's pair button. Pads paired before connect when switched on.
 
 ---
 
@@ -136,6 +137,8 @@ When non-DualSense controllers are emulated as virtual DualSense devices, the fo
 | **PS / Home Button** | ✅ Fully Supported | Opens the native profile selector and control center. |
 | **Touchpad Click** | ✅ Fully Supported | Mapped to open maps and in-game menu functions. A pad with no touchpad button can get it from the dashboard, with Map buttons. |
 | **Multi-touch Touchpad Surface** | ❌ Not Supported | Non-Sony controllers lack a capacitive touch surface. |
-| **Adaptive Triggers (Motor Force)** | ❌ Not Supported | Non-DualSense controllers do not have internal resistance motors. |
-| **Advanced DualSense Haptics** | ❌ Not Supported | Rumble is not passed to any controller yet. |
+| **Rumble** | 🟡 Some pads | The game's vibration plays on Xbox pads on the Xbox Wireless Adapter and on a USB cable (verified on PS5 hardware, FW 11.40, with a Series pad), on XInput pads on USB (verified with a GameSir pad on its cable and on its 2.4GHz dongle), and on the DualShock 4 on USB (spec-implemented, not yet tested). Not passed to Bluetooth pads, the Xbox 360 wireless receiver, the Switch Pro or generic HID pads yet. |
+| **Adaptive Triggers (Motor Force)** | 🟡 Xbox One and Series pads | Non-DualSense controllers do not have internal resistance motors. The effect plays as a buzz on the pad's trigger motors, on the Xbox Wireless Adapter and on a cable (both verified on PS5 hardware, FW 11.40). |
+| **Advanced DualSense Haptics** | 🟡 Pads with rumble | Turned into rumble (on by default, with a switch on the dashboard) on every pad that gets rumble, and played as audio at the 3.5 mm jack of a pad on the Xbox Wireless Adapter. Tested on FW 11.40. |
+| **Controller Jack Audio** | 🟡 Xbox One and Series pads | Game sound and the haptic signal at the pad's 3.5 mm jack, each with its own volume, on the Xbox Wireless Adapter and on a USB cable (both verified on PS5 hardware, FW 11.40, with a Series pad). One pad on a cable plays at a time. No microphone. |
 | **Gyroscope / Accelerometer (IMU)** | ❌ Neutral Only | Fixed to identity quaternion. (Roadmap for motion-capable controllers). |

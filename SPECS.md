@@ -12,9 +12,9 @@ In scope:
 
 Out of scope:
 - The console's internal Bluetooth radio.
-- DualSense haptics and adaptive triggers on other pads.
+- Rumble, haptics and adaptive triggers on Bluetooth pads, the Switch Pro and generic HID pads.
 - The touchpad as a surface (it is a single click).
-- The Microsoft Xbox Wireless Adapter.
+- The microphone of a headset plugged into a pad.
 
 ## Architecture
 
@@ -24,6 +24,7 @@ One process, with these threads:
 |---|---|---|
 | main | `main.c` | 250 Hz loop: `vpad_poll` (slot state machine, input injection), `usb_hotplug_poll` (scan), `tcp_stream_poll`, stop flag |
 | USB readers | `usb_hotplug.c` | One per claimed USB pad. Keeps one IN transfer queued, parses through its driver, calls `vpad_update` |
+| Xbox adapter | `xbox_dongle.c` | Scans every 2 s for an Xbox Wireless Adapter, uploads its firmware, brings the radio up, pairs pads and maps them to slots |
 | Bluetooth worker | `bt_adapter.c` | Scans every 2 s for an adapter, brings it up, runs the host (`src/bt/host.c`) with `host_poll` every 10 ms, maps host pads to slots |
 | web | `web.c` | HTTP server for the dashboard and API |
 
@@ -32,6 +33,7 @@ Shared state goes through `ps5_vpad.c` (`g_vpad_mutex`) and small mutex-guarded 
 ### Controllers
 
 - USB: `pad_drivers.c` holds one entry per model: VID:PID, name, connection type, idle-release time, flags (`PADDRV_GIP`, `PADDRV_X360_KEEPALIVE`, `PADDRV_XINPUT_LED_OUT`) and parser. Pads with an XInput interface and no exact entry get a class driver. A new USB pad is a new table entry, not a change to shared code.
+- Xbox Wireless Adapter: `xbox_dongle.c`, ported from xone. The firmware comes from the user (`/data/anypad/FW_ACC_00U.bin` or a USB drive root). Each pad's GIP input goes through the USB driver of its model (`pad_driver_lookup` on the vid:pid it announces), since the report is the same as on the cable. A chip that stops taking writes gets a USB reset, up to twice, before the user is told.
 - Bluetooth: the host's profiles (`src/bt/bt_profiles.c`, `generic.c`) cover DualShock 4, DualSense, Switch Pro, single Joy-Cons, Wii U Pro and generic HID. A pad connects in one of two ways. In pairing mode, it is found by the background search or the Pair button. Once paired, it calls the adapter itself when PS is pressed.
 - Joy-Cons: OmniPad takes them only as a pair, in `bt_adapter.c`, with the mapping in `joycon_join.c`. One alone gets no slot, so the console opens no profile screen, and a notification asks for the other. Once the pair's slot is live, a notification says to confirm the profile with B, since A is Circle. It stays in its default report (`profile_joycon_quiet`) and does not count as connected for the background search: on a CSR clone the commands that set up a second link hung while a Joy-Con streamed, and did not with nothing streaming (2026-11-08). When the other connects, the pair takes one slot as model `057e:2008`, and both start their full report. When one leaves, the slot goes and the other waits again. The notification asks for the sync button because a right Joy-Con that called back on a button press hung up 200 ms after encryption, 3 of 3 times, while pairing always worked. Motion is not sent yet.
 
@@ -118,6 +120,29 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 
 ## Decisions
 
+- **2026-12-01: jack audio for an Xbox pad on a cable, and `gip_host.c`.** The authentication handshake, the reassembly of chunked packets and the headset negotiation left `xbox_dongle.c` for `gip_host.c`: a link that only needs a way to send a packet, used by the adapter and by the USB readers. Learned on the PS5 (FW 11.40, Series pad):
+  - A pad on a cable carries audio on interface 1, alternate setting 1: isochronous OUT `0x03` (228 bytes) and IN `0x83`. The console's `ugen` takes `USB_SET_ALTINTERFACE` and isochronous transfers. The setting must be chosen before `USB_FS_INIT`, and the kernel reads one buffer pointer per frame.
+  - A transfer is 8 packets of 1 ms, each a GIP audio-samples packet with 192 bytes of 48 kHz stereo, as in xone. Two transfers stay queued on two `usb_fs` indexes of the same endpoint, so the pad does not run dry while the reader is busy.
+  - The reader thread must not read `orbis_audiod`. The adapter's thread mixes ahead into a ring, kept 20 ms full, and the reader drains it: the reader's pace sets the pace. One pad on a cable plays at a time.
+  - A pad announces its headset once and does not answer a second handshake. After OmniPad restarts, the handshake times out without counting as a failure and the pad is asked with a format request, which the headset answers. Its IDENTIFY answer comes chunked.
+  - Reading `orbis_audiod` with `mdbg` while another thread ran a ptrace session into SceShellUI stopped the reader for good, and the next PS press never returned. The readers take the ptrace lock with trylock and skip a round.
+- **2026-12-01: DualSense haptics as rumble is on by default.** Games that send little or no classic vibration left the pads still. `orbis_audiod` is read only while a pad that takes rumble is connected. The switch and the tuning are kept in `/data/anypad/haptics.cfg`.
+
+- **2026-11-30: rumble on USB pads** (`pad_rumble.c`, `usb_hotplug.c`). One mix of the game's motor bytes, its trigger effects and the haptics envelope serves the Xbox adapter and the USB readers. The packet comes from what the driver already says: `PADDRV_GIP` gets xone's GIP rumble, an XInput pad that takes the player-LED command on its OUT endpoint gets the XInput rumble there, a DualShock 4 gets output report 0x05 with only the rumble bit. The reader sends it when the levels change, checked every 20 ms. A send can hold the reader for up to 40 ms, so a pad that refuses five in a row gets no more. The haptics envelope is still read only on the Xbox adapter's thread, which now polls it with no adapter plugged in too; a level older than 200 ms is not played. A GameSir pad that shows as `045e:028e` rumbled on its cable and on its dongle (PS5, FW 11.40, 30 Nov); its OUT endpoint is 0x05.
+
+- **2026-11-30: feedback and audio for pads on the Xbox Wireless Adapter** (`xbox_dongle.c`, `haptics.c`, `trigger_effect.c`, `gip_crypto.c`). Learned on the PS5 (FW 11.40, Series pad):
+  - Classic vibration and trigger effects come from `scePadVirtualDeviceGetRemoteSetting` and go out as the GIP motor command. A trigger effect becomes a level on that trigger's motor.
+  - DualSense haptics are audio and never reach that call. They are read from `orbis_audiod`'s memory with `mdbg_copyout`: a pool of 256-sample float grains, replayed by following the grain the mixer wrote last. Game audio comes from the same process's output rings (stereo float, 48 kHz), read 768 frames behind the write head.
+  - Every read of `orbis_audiod` happens on the adapter's thread. Reading it from a second thread at the same time hung OmniPad until the console was restarted.
+  - A pad sends audio to its jack only after the GIP authentication handshake (ECDH on P-256, with the vendored p256-m). Audio then goes as one packet per 8 ms; sending in bursts was audible.
+  - The buffers are found by their region's type, size and a signature or header inside it, not by address. The offsets inside the haptic region are the ones seen on FW 11.40: a firmware that lays it out differently does not match, and the feature stays off.
+
+- **2026-11-29: Xbox Wireless Adapter support** (`xbox_dongle.c`). It runs in userland over `/dev/ugen`, like the Bluetooth adapter. Four things were learned on the PS5 (FW 11.40, adapter `045e:02e6`, Series pad firmware 5.22):
+  - The TXWI length of a pad's data frame leaves out the 2 pad bytes the chip strips. With them, the pad dropped 1.5 s after it announced.
+  - A pad that associates again keeps its WCID. Removing and adding it on every request hung the chip's bulk endpoint, and only a replug brought it back.
+  - The wireless report of a Series pad is the 48-byte USB one, so its USB driver decodes it, Share included.
+  - Pads paired on Windows connect without pairing again: the adapter's address comes from its EFUSE.
+
 - **2026-11-08: a Switch-mode USB device starts on its reader thread** (`PADDRV_SLOW_START`). An 8BitDo adapter in that mode took 15 s to answer the handshake, which stopped the main loop, read as rest mode and released every pad. Other drivers keep their start-up path.
 - **2026-11-08: SteelSeries and Razer are no longer pads by vendor.** A SteelSeries headset was taken as a controller. XInput pads of these brands still match through their interface descriptor.
 - **2026-11-06: reports go from the dashboard's browser to the omnipad-diagnostics API** (Cloudflare Workers + D1, contract in that repo's `CONTRACT.md`). The payload has no TLS, so the page posts with `fetch`. It sends the end of the log (up to 200 KB, read in `/api/log` pages), the diagnostics text, version, build, firmware and an optional message, and only when the person presses Send. On a 413 it halves the log and tries again. No contact field: the message is free text.
@@ -125,7 +150,7 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 - **2026-10-22: one IN transfer kept queued per USB pad.** Restarting a timed-out transfer every 15 ms lost presses from pads that report only on change.
 - **2026-10-22: the 8BitDo Ultimate 2C needs the XInput player-LED command (`01 03 02`) on its OUT endpoint** before it reports.
 - **2026-10-24: one driver per controller model** (`pad_drivers.c`), so that fixing one pad cannot break another.
-- **2026-10-24: Bluetooth through OmniPad's own USB adapter.** Sharing the internal radio, as AnyPad and PR 18 do, left the DualSense stuck until a restart. Injecting into `SceRemotePlay` was dropped.
+- **2026-10-24: Bluetooth through OmniPad's own USB adapter.** Sharing the internal radio, as AnyPad and PR 18 do, left the DualSense stuck until a restart.
 - **2026-10-25: the AnyPad host was vendored** (`src/bt/`) rather than rewritten. Three changes were needed for a dedicated adapter, and they are listed in `src/bt/README.md`:
   - authentication at once on reconnect, since the DS4 drops a link after ~170 ms;
   - an SDP server, since the DS4 hangs up when its SDP request is refused;

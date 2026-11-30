@@ -53,3 +53,15 @@ The controller glyph in `assets/launcher/icon0.png`, in `assets/icon128.png` (th
 ## Bluetooth host
 
 `src/bt/` comes from AnyPad-PS5 (GPL-3.0-or-later). See [src/bt/README.md](../src/bt/README.md).
+
+## Xbox Wireless Adapter driver
+
+`src/xbox_dongle.c` ports the adapter's bring-up and pairing from [xone](https://github.com/medusalix/xone) (`transport/mt76.c`, `transport/dongle.c`, `transport/mt76_defs.h`), Copyright (C) 2021 Severin von Wnuck-Lipinski, GPL-2.0-or-later. Its register definitions come from the Linux mt76 driver by Felix Fietkau, Lorenzo Bianconi and Stanislaw Gruszka. The GIP handshake follows [xow](https://github.com/medusalix/xow) by the same author, GPL-2.0-or-later. OmniPad uses them under GPL-3.0.
+
+The adapter firmware, `FW_ACC_00U.bin`, is Microsoft's and is not part of OmniPad. Users copy it to the console from their own Windows driver package.
+
+The controller authentication handshake in `src/xbox_dongle.c` ports xone's `auth/auth.c` (Copyright (C) 2023 Severin von Wnuck-Lipinski, GPL-2.0-or-later), used under GPL-3.0. It needs no Microsoft keys: the controller holds the secret, our side only runs public crypto.
+
+## P-256 (ECDH) — p256-m
+
+`src/p256-m.c` and `src/p256-m.h` are [p256-m](https://github.com/mpg/p256-m) by Manuel Pégourié-Gonnard, a self-contained constant-time P-256 implementation, under the Apache License 2.0. They are used unmodified to perform the ephemeral ECDH key exchange of the Xbox controller authentication handshake. `src/gip_crypto.c` (SHA-256/HMAC/PRF) and `src/gip_rng.c` are OmniPad's own code.

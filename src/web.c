@@ -5,11 +5,13 @@
 #include "usb_hotplug.h"
 #include "bt_adapter.h"
 #include "shellui_inject.h"
+#include "haptics.h"
 #include "version.h"
 #include "log.h"
 #include "rest.h"
 #include "bt_adapter.h"
 #include "util.h"
+#include "xbox_dongle.h"
 #include "capture.h"
 #include "web_index.h"  /* generated from web/index.html by tools/embed_web.py */
 #include "web_start.h"  /* generated from web/start.html */
@@ -276,10 +278,15 @@ static void handle_client(int cfd)
         /* Live view for the dashboard, polled ~30 times per second: what each controller
          * is sending right now, plus counters the page turns into rates. */
         long now = now_ms();
-        char json[4096];
+        char json[8192];
         int jlen = snprintf(json, sizeof(json),
-            "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,\"slots\":[",
-            ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now);
+            "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,"
+            "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,"
+            "\"padaudio_mode\":%d,\"padaudio_haptics\":%d,\"padaudio_game\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
+            ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now,
+            haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled(),
+            xbox_dongle_audio_mode(), xbox_dongle_haptic_level(), xbox_dongle_game_level(),
+            xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
 
         for (int i = 0; i < MAX_SLOTS; i++) {
             vpad_slot_info_t info;
@@ -289,11 +296,16 @@ static void handle_client(int cfd)
             if (!vid && !pid) usb_hotplug_slot_ids(i, &vid, &pid);  /* before the first report */
             char name[96];
             json_escape(name, sizeof(name), info.name);
+            uint8_t remote[VPAD_REMOTE_LEN];
+            char remote_hex[VPAD_REMOTE_LEN * 2 + 1] = "";
+            if (vpad_read_remote(i, remote)) {
+                for (int k = 0; k < VPAD_REMOTE_LEN; k++) snprintf(remote_hex + k * 2, 3, "%02x", remote[k]);
+            }
             jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen,
                 "%s{\"status\":%d,\"name\":\"%s\",\"conn\":%d,\"vid\":%u,\"pid\":%u,\"user_id\":%d,"
                 "\"battery\":%d,\"charging\":%d,\"battery_known\":%d,\"injected\":%u,\"inputs\":%u,\"input_age_ms\":%ld,"
                 "\"connected_ms\":%ld,\"idle_release_ms\":%ld,"
-                "\"buttons\":%u,\"raw_buttons\":%u,\"raw_seen\":%u,\"lx\":%d,\"ly\":%d,\"rx\":%d,\"ry\":%d,\"l2\":%d,\"r2\":%d}",
+                "\"buttons\":%u,\"raw_buttons\":%u,\"raw_seen\":%u,\"lx\":%d,\"ly\":%d,\"rx\":%d,\"ry\":%d,\"l2\":%d,\"r2\":%d,\"remote\":\"%s\"}",
                 i > 0 ? "," : "",
                 info.status, name, info.conn_type, vid, pid, info.user_id,
                 info.battery_level, info.battery_charging, info.battery_known,
@@ -301,7 +313,7 @@ static void handle_client(int cfd)
                 info.last_input_time ? now - info.last_input_time : -1L,
                 info.connected_time ? now - info.connected_time : -1L,
                 usb_hotplug_idle_release_ms(i),
-                (unsigned)in->buttons, (unsigned)info.last_raw_buttons, (unsigned)vpad_take_raw_seen(i), in->lx, in->ly, in->rx, in->ry, in->l2, in->r2);
+                (unsigned)in->buttons, (unsigned)info.last_raw_buttons, (unsigned)vpad_take_raw_seen(i), in->lx, in->ly, in->rx, in->ry, in->l2, in->r2, remote_hex);
         }
         jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, "],\"bt\":");
         if (jlen < (int)sizeof(json)) jlen += bt_adapter_status_json(json + jlen, (int)sizeof(json) - jlen);
@@ -398,6 +410,69 @@ static void handle_client(int cfd)
             vpad_press_ps_button(slot);
         }
         const char *ok = "{\"status\":\"ps_pressed\"}";
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/rumble", 16) == 0) {
+        /* slot=, large= and small= (the two motors, 0-100), lt= and rt= (the trigger motors), ms= */
+        char *p = strstr(req, "slot="), *pl = strstr(req, "large="), *ps = strstr(req, "small="), *pm = strstr(req, "ms="),
+             *plt = strstr(req, "lt="), *prt = strstr(req, "rt=");
+        int slot = p ? atoi(p + 5) : -1, ms = pm ? atoi(pm + 3) : 800;
+        int v[4] = { pl ? atoi(pl + 6) : 60, ps ? atoi(ps + 6) : 60, plt ? atoi(plt + 3) : 0, prt ? atoi(prt + 3) : 0 };
+        for (int i = 0; i < 4; i++) v[i] = v[i] < 0 ? 0 : v[i] > 100 ? 100 : v[i];
+        const pad_rumble_t levels = { (uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3] };
+        int can = xbox_dongle_test_rumble(slot, &levels, ms);
+        if (can == PAD_RUMBLE_NONE) can = usb_hotplug_test_rumble(slot, &levels, ms);
+        if (can == PAD_RUMBLE_NONE) log_line("web: rumble test on slot %d: no pad with rumble there", slot);
+        const char *ok = can == PAD_RUMBLE_NONE ? "{\"status\":\"no_rumble\"}"
+                       : (v[2] || v[3]) && can != PAD_RUMBLE_TRIGGERS ? "{\"status\":\"no_trigger_motors\"}"
+                       : "{\"status\":\"rumbling\"}";
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/haptics", 17) == 0) {
+        /* Live tuning of DualSense-haptics -> rumble, so feel can be dialed in without redeploying.
+         * e.g. POST /api/haptics?gain=6000&gate=4&mode=1&decay=65&enabled=1 (absent fields unchanged) */
+        char *pg = strstr(req, "gain="), *pt = strstr(req, "gate="), *pmd = strstr(req, "mode=");
+        char *pd = strstr(req, "decay="), *pe = strstr(req, "enabled=");
+        if (pe) haptics_set_enabled(atoi(pe + 8));
+        haptics_set_params(pg ? atoi(pg + 5) : 0, pt ? atoi(pt + 5) : -1,
+                           pmd ? atoi(pmd + 5) : -1, pd ? atoi(pd + 6) : -1);
+        if (pg || pt || pmd || pd || pe) haptics_save();
+        int gain = 0, gate = 0, mode = 0, decay = 0;
+        haptics_get_params(&gain, &gate, &mode, &decay);
+        char ok[160];
+        snprintf(ok, sizeof(ok),
+            "{\"gain\":%d,\"gate\":%d,\"mode\":%d,\"decay\":%d,\"enabled\":%d,\"found\":%d}",
+            gain, gate, mode, decay, haptics_enabled(), haptics_found());
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/padaudio", 18) == 0) {
+        /* Audio out an Xbox pad's 3.5mm jack: mode= (0 off, 1 haptics, 2 game, 3 both), hlevel= and
+         * glevel= (each source's volume, %), test=1 (melody). bus=, ggain=, buf= are tuning knobs. */
+        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test="), *phl = strstr(req, "hlevel="), *pgl = strstr(req, "glevel="),
+             *plg = strstr(req, "lag="), *pbf = strstr(req, "buf="),
+             *pbus = strstr(req, "bus="), *pgg = strstr(req, "ggain=");
+        if (pm) xbox_dongle_set_audio_mode(atoi(pm + 5));
+        if (phl) xbox_dongle_set_haptic_level(atoi(phl + 7));
+        if (pgl) xbox_dongle_set_game_level(atoi(pgl + 7));
+        if (pm || phl || pgl) xbox_dongle_audio_save();
+        if (plg) haptics_set_audio_lag(atoi(plg + 4));
+        if (pbf) haptics_set_follow_buf(atoi(pbf + 4));   /* buf=-1 auto, else fixed pool buffer index */
+        if (pbus) gameaudio_set_bus(atoi(pbus + 4));       /* which orbis_audiod bus ring to play */
+        if (pgg) gameaudio_set_gain(atoi(pgg + 6));        /* game-audio gain, percent */
+        if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 9000 : 0);   /* test=1 => ~9 s melody */
+        char ok[260];
+        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"hlevel\":%d,\"glevel\":%d,\"lag\":%d,\"buf\":%d,\"bus\":%d,\"buses\":%d,\"ggain\":%d,\"jack\":%d,\"streaming\":%d}",
+                 xbox_dongle_audio_mode(), xbox_dongle_haptic_level(), xbox_dongle_game_level(), haptics_audio_lag(), haptics_follow_buf(),
+                 gameaudio_bus(), gameaudio_buses(), gameaudio_gain(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

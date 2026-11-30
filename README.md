@@ -36,6 +36,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Joy-Con through an 8BitDo USB Wireless Adapter 2 | USB adapter | ❌ Not supported: connect Joy-Cons over Bluetooth |
 | Xbox Series X\|S | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | Xbox Series X\|S | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, and confirmed by the community on a TP-Link UB500 |
+| Xbox Series X\|S | Microsoft Xbox Wireless Adapter (`045e:02e6`), see below | ✅ Tested on a PS5, FW 11.40, two pads at once |
 | Xbox One | USB cable | ✅ Confirmed by the community |
 | Xbox 360, DualShock 3, Switch Pro, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
 | Nintendo Joy-Con (original), always the two together as one controller | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community |
@@ -45,7 +46,19 @@ The official DualSense stays player 1 on the console's own radio. OmniPad never 
 
 **Controllers with several modes** (GameSir G7, G7 SE, G7 Pro and others) show up on USB as a different controller in each mode, and OmniPad picks how to read them by that. In PS4 mode they show up as a DualShock 4 and work. In Xbox or PC mode they may not: switch to PS4 mode (see the controller's manual or app for how).
 
-Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
+Not supported: the touchpad as a surface (it works as a single click).
+
+**Rumble and audio on other pads.** What a game sends to a DualSense reaches these pads, tested on a PS5 on FW 11.40:
+
+| Pad | Rumble | Trigger effects | DualSense haptics as rumble | Audio at the pad's 3.5 mm jack |
+|---|---|---|---|---|
+| Xbox Series on the Xbox Wireless Adapter | ✅ | ✅ | ✅ | ✅ |
+| Xbox Series on a USB cable | ✅ | ✅ | ✅ | ✅ |
+| XInput pads, on a cable or their own 2.4 GHz dongle (tested with a GameSir pad) | ✅ | no trigger motors | ✅ | no jack |
+| DualShock 4 on a USB cable | 🟡 written from the spec, not yet tested | — | 🟡 | — |
+| Bluetooth pads, Xbox 360 wireless receiver, Switch Pro, generic HID pads | not yet | — | not yet | — |
+
+Trigger effects play as a buzz on the trigger motors: the triggers do not push back. Haptics as rumble is for games that send little or no classic vibration, and is on by default. Both it and the jack audio are set under **DualSense haptics** and **Controller jack audio** on the dashboard, and they are described under [Xbox Wireless Adapter](#xbox-wireless-adapter) below.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
@@ -85,6 +98,27 @@ For more than one Bluetooth pad, prefer an RTL8761B adapter. The adapter can sta
 
 ---
 
+## Xbox Wireless Adapter
+
+Microsoft's own USB adapter for Xbox controllers works too. Up to three Xbox pads connect to it, each as its own player. Tested with the original adapter (`045e:02e6`); the slim model (`045e:02fe`) and the ones built into PCs use the same driver.
+
+The adapter runs firmware that Windows uploads to it, and OmniPad can't ship that file. Copy it to the console once:
+
+1. Get `FW_ACC_00U.bin`. On a Windows PC that has used the adapter, it is in `C:\Windows\System32\DriverStore\FileRepository\mt7612us.inf_amd64_*\`. Otherwise, take it from Microsoft's driver package, as [xone's firmware script](https://github.com/medusalix/xone/blob/master/install/firmware.sh) does.
+2. Copy it to `/data/anypad/FW_ACC_00U.bin` on the PS5 with any FTP or file manager payload, or to the root of a USB drive plugged into the PS5.
+3. Plug in the adapter. To pair a pad, press the adapter's button (its light blinks), then hold the pair button on the pad. A pad paired before, on Windows or on the PS5, connects when you turn it on.
+
+If the file is missing, a notification says so. Over the adapter, Share is the touchpad, as on the cable, and the dashboard shows the battery.
+
+Xbox pads, on the adapter or on a USB cable, also get what the game sends to a DualSense:
+
+- **Rumble:** the game's vibration plays on the pad's two motors.
+- **Trigger effects:** adaptive-trigger effects play on the trigger motors of pads that have them (Xbox One and Series). The triggers buzz; they do not push back.
+- **DualSense haptics as rumble:** games that only send haptics, and no classic vibration, still shake the pad. It is on by default: **DualSense haptics** on the dashboard switches it off, and its impact gate sets how strong a moment must be to reach the motors. The choice stays saved across restarts.
+- **Audio at the 3.5 mm jack:** plug a headset or a transducer into the pad and it plays the game's sound, the DualSense haptic signal, or both. Both are on by default, and nothing is sent until something is plugged in. **Controller jack audio** on the dashboard has a switch and a volume for each, and they stay saved across restarts. One pad on a cable plays at a time. The microphone is not used.
+
+These were tested on FW 11.40 with a Series pad, on the adapter and on a cable. Haptics and jack audio read the console's audio service's memory, so another firmware may not have them: the pad then works as before, without them.
+
 ## Mapping buttons (optional)
 
 Nobody has to do this: controllers work as they are. To change a button, press **Map buttons** next to the controller drawing on the dashboard, click a button in the drawing, and press on your controller what should become it within 10 seconds. Pressing two together makes a combo, so a pad with no touchpad button can have it on L3 + R3. Changes apply to that controller model and stay saved, and **Restore everything to default** undoes them. PS can be set as a result, but the physical PS button cannot be moved, so nobody loses the way to the profile screen.
@@ -97,6 +131,7 @@ On the PS5 itself, open the **OmniPad** icon in the **Media** tab. It is install
 
 - **Controller test:** a DualSense drawing lights up the buttons, sticks and triggers you press.
 - **Connection health:** reports per second, time since the last report, battery and the slot state on the console. Pads that do not report their battery say so, instead of showing a made-up level.
+- **Rumble and audio:** a rumble test and a trigger-motor test per pad, DualSense haptics as rumble, and the audio sent to an Xbox pad's 3.5 mm jack.
 - **Bluetooth:** the adapter, its address, the paired and connected pads, plus buttons to pair or to forget the paired pads.
 - **Live log:** with filters for USB, Bluetooth, slots and errors.
 - **Actions:** simulate the PS button, free a slot, or stop OmniPad.
@@ -141,6 +176,7 @@ OmniPad is GPL-3.0. It builds on:
 - **sinfiltros:** [AnyPad-PS5](https://github.com/sinfiltros/AnyPad-PS5). The Bluetooth host in `src/bt/` comes from it, through the BearTS fork and upstream pull request 18. See [src/bt/README.md](src/bt/README.md).
 - **StonedModder / a-ddr:** [PoorDS4](https://github.com/a-ddr/PoorDS4) and Ghostcontrol, for USB HID parsing.
 - **MegaCadeDev:** [YetAnotherControllerEnabler](https://github.com/MegaCadeDev/YetAnotherControllerEnabler), for the profile screen work in `SceShellUI`.
+- **medusalix:** [xone](https://github.com/medusalix/xone) and [xow](https://github.com/medusalix/xow). The Xbox Wireless Adapter driver in `src/xbox_dongle.c` is a port of xone's. See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 - **The ps5-payload-sdk, kstuff and etaHEN teams.**
 
 The released ELF carries Realtek's RTL8761BU Bluetooth firmware from linux-firmware. Realtek's licence allows that; its notice is in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
