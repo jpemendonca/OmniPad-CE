@@ -24,6 +24,12 @@ int xbox_dongle_test_rumble(int vslot, const pad_rumble_t *levels, int ms);
  * read or streamed until something is plugged into a pad's jack. */
 void xbox_dongle_set_audio_mode(int mode);
 int  xbox_dongle_audio_mode(void);
+/* 1 while jack audio has a source selected or the test sound plays: pads are then authenticated */
+int  xbox_dongle_audio_enabled(void);
+/* Jack audio for a pad on a USB cable: take `frames` frames of 48 kHz stereo S16 from what the
+ * adapter's thread mixed ahead. Silence fills what is missing. Returns the frames that were ready.
+ * One USB reader at a time. */
+int  xbox_dongle_usb_audio_read(int16_t *dst, int frames);
 void xbox_dongle_set_haptic_level(int pct);  /* haptics volume at the jack, 0-100 % */
 int  xbox_dongle_haptic_level(void);
 void xbox_dongle_set_game_level(int pct);    /* game-audio volume at the jack, 0-100 % */

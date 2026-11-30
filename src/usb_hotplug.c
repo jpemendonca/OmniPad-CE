@@ -2,6 +2,7 @@
 #include "usb_controllers.h"
 #include "pad_drivers.h"
 #include "pad_rumble.h"
+#include "gip_host.h"
 #include "haptics.h"
 #include "bt_adapter.h"
 #include "xbox_dongle.h"
@@ -61,6 +62,14 @@ typedef struct {
     pad_rumble_t          rumble;       /* the levels it took last */
     uint8_t               rumble_seq;
     int                   rumble_fails; /* rumble packets it refused in a row */
+    gip_link_t            link;         /* an Xbox pad's authentication and the headset on its jack */
+    int                   audio_ok;     /* its audio endpoint is open: see audio_pump */
+    int                   audio_busy[2];/* that transfer is queued in the kernel */
+    int                   audio_fails;  /* audio transfers refused in a row */
+    int                   audio_playing;
+    uint8_t               audio_buf[2][8 * 198];
+    void                 *audio_frame[2][8];
+    uint32_t              audio_len[2][8];
 #else
     int                   ep_fd[6];
 #endif
@@ -136,15 +145,27 @@ static void find_usb_endpoints(int fd, int gip, uint8_t *in_addr, uint8_t *out_a
     if (*out_addr == 0 && out_cnt > 0) *out_addr = outs[0];
 }
 
-/* Probe, asked for on the dashboard API: can a payload reach the audio endpoints of an Xbox pad on a
- * cable? xone uses interface 1, alternate setting 1, and sends 8 isochronous packets per transfer,
- * each one GIP audio packet of 1 ms. Nothing here plays sound: it only logs what the console says. */
-static volatile int g_audio_probe;
-#define AUDIO_PROBE_INDEX  2
-#define AUDIO_PROBE_FRAMES 8
-#define AUDIO_PROBE_PKT    197     /* GIP header (5) + 1 ms of 48 kHz stereo S16 (192) */
+/* Jack audio on a cable. An Xbox pad carries it on USB interface 1, whose alternate setting 1 has
+ * two isochronous endpoints (xone's transport/wired.c). Each transfer holds 8 packets of 1 ms, each
+ * one a GIP audio-samples packet. Two transfers are kept queued so the pad never runs dry while the
+ * reader is busy. Checked on the PS5 with a Series pad (FW 11.40, 1 Dec): the console takes the
+ * alternate setting and the isochronous writes, and the pad keeps working as a controller. */
+#define AUDIO_FRAMES    8                    /* packets per transfer, 1 ms each */
+#define AUDIO_SAMPLES   48                   /* stereo frames in one packet at 48 kHz */
+#define AUDIO_PAYLOAD   (AUDIO_SAMPLES * 4)
+#define AUDIO_PKT       (GIP_AUDIO_HDR_MAX + AUDIO_PAYLOAD)
+#define AUDIO_XFERS     2
+#define AUDIO_INDEX     2                    /* usb_fs indexes 2 and 3 */
+#define AUDIO_GIVE_UP   20                   /* transfers refused in a row before audio stops for this pad */
+#define AUDIO_AUTH_MS   500                  /* let the pad settle after power-on before the handshake */
 
-static void audio_probe_before_fs(int fd, uint8_t *iso_out, uint8_t *iso_in)
+/* The one pad on a cable that plays: the mix it reads has a single reader. -1: none. */
+static volatile int g_audio_slot = -1;
+
+/* Finds the isochronous OUT endpoint of interface 1, alternate setting 1, and switches the
+ * interface to it. Must run before USB_FS_INIT: changing the setting closes the open endpoints.
+ * Returns the endpoint address, or 0 if the pad has none or the console refused. */
+static uint8_t audio_select_interface(int fd, const char *path)
 {
     struct usb_gen_descriptor desc;
     uint8_t raw[512];
@@ -152,108 +173,58 @@ static void audio_probe_before_fs(int fd, uint8_t *iso_out, uint8_t *iso_in)
     memset(raw, 0, sizeof(raw));
     desc.ugd_data = raw;
     desc.ugd_maxlen = sizeof(raw);
-    if (ioctl(fd, USB_GET_FULL_DESC, &desc) != 0) {
-        log_line("usb_hotplug: audio probe: no descriptor (%s)", strerror(errno));
-        return;
-    }
+    if (ioctl(fd, USB_GET_FULL_DESC, &desc) != 0) return 0;
     int len = desc.ugd_actlen;
     if (len <= 0 || len > (int)sizeof(raw)) len = (int)sizeof(raw);
-    int iface = -1, alt = -1;
+    int iface = -1, alt = -1, maxp = 0;
+    uint8_t iso_out = 0;
     for (int off = 0; off + 2 <= len; ) {
         int entry = raw[off];
         if (entry < 2 || off + entry > len) break;
         if (raw[off + 1] == 0x04 && entry >= 9) {
             iface = raw[off + 2];
             alt = raw[off + 3];
-            log_line("usb_hotplug: audio probe: interface %d alt %d, %d endpoints, class %02x/%02x/%02x",
-                     iface, alt, raw[off + 4], raw[off + 5], raw[off + 6], raw[off + 7]);
-        } else if (raw[off + 1] == 0x05 && entry >= 7) {
-            uint8_t addr = raw[off + 2], attr = raw[off + 3];
-            int maxp = raw[off + 4] | raw[off + 5] << 8;
-            log_line("usb_hotplug: audio probe:   endpoint 0x%02x attr 0x%02x maxp %d interval %d",
-                     addr, attr, maxp, raw[off + 6]);
-            if ((attr & 0x03) == 0x01 && iface == 1 && alt == 1) {
-                if (addr & 0x80) *iso_in = addr; else *iso_out = addr;
-            }
+        } else if (raw[off + 1] == 0x05 && entry >= 7 && iface == 1 && alt == 1
+                   && (raw[off + 3] & 0x03) == 0x01 && !(raw[off + 2] & 0x80)) {
+            iso_out = raw[off + 2];
+            maxp = raw[off + 4] | raw[off + 5] << 8;
         }
         off += entry;
     }
+    if (!iso_out) return 0;
+    if (maxp < AUDIO_PKT) {
+        log_line("usb_hotplug: %s audio endpoint 0x%02x takes %d bytes, %d needed: no jack audio", path, iso_out, maxp, AUDIO_PKT);
+        return 0;
+    }
     int one = 1;
-    int claimed = ioctl(fd, USB_CLAIM_INTERFACE, &one);
-    log_line("usb_hotplug: audio probe: claim interface 1 -> %d (%s)", claimed, claimed ? strerror(errno) : "ok");
+    ioctl(fd, USB_CLAIM_INTERFACE, &one);
     struct usb_alt_interface ai;
     memset(&ai, 0, sizeof(ai));
     ai.uai_interface_index = 1;
     ai.uai_alt_index = 1;
-    int set = ioctl(fd, USB_SET_ALTINTERFACE, &ai);
-    log_line("usb_hotplug: audio probe: set interface 1 alt 1 -> %d (%s), isoc OUT 0x%02x IN 0x%02x",
-             set, set ? strerror(errno) : "ok", *iso_out, *iso_in);
+    if (ioctl(fd, USB_SET_ALTINTERFACE, &ai) != 0) {
+        log_line("usb_hotplug: %s audio interface not switched on (%s): no jack audio", path, strerror(errno));
+        return 0;
+    }
+    return iso_out;
 }
 
-static void audio_probe_after_fs(usb_slot_device_t *sdev, uint8_t iso_out)
+static int audio_open(usb_slot_device_t *sdev, uint8_t iso_out)
 {
-    static uint8_t buf[AUDIO_PROBE_FRAMES * AUDIO_PROBE_PKT];
-    static uint32_t lens[AUDIO_PROBE_FRAMES];
-    static void *frames[AUDIO_PROBE_FRAMES];   /* the kernel reads one pointer per frame, also for isochronous */
-    if (!iso_out) { log_line("usb_hotplug: audio probe: no isochronous OUT endpoint to open"); return; }
-
-    struct usb_fs_open op;
-    memset(&op, 0, sizeof(op));
-    op.max_bufsize = sizeof(buf);
-    op.max_frames = AUDIO_PROBE_FRAMES;
-    op.ep_index = AUDIO_PROBE_INDEX;
-    op.ep_no = iso_out;
-    if (ioctl(sdev->fd, USB_FS_OPEN, &op) != 0) {
-        log_line("usb_hotplug: audio probe: open isoc OUT 0x%02x failed (%s)", iso_out, strerror(errno));
-        return;
-    }
-    log_line("usb_hotplug: audio probe: opened isoc OUT 0x%02x, max packet %d, max frames %u, bufsize %u",
-             iso_out, op.max_packet_length, op.max_frames, op.max_bufsize);
-
-    memset(buf, 0, sizeof(buf));
-    for (int i = 0; i < AUDIO_PROBE_FRAMES; i++) {   /* silent GIP audio packets for client 1 */
-        uint8_t *p = buf + i * AUDIO_PROBE_PKT;
-        p[0] = 0x60; p[1] = 0x21; p[2] = (uint8_t)(i + 1); p[3] = 0xc0; p[4] = 0x01;
-        lens[i] = AUDIO_PROBE_PKT;
-        frames[i] = p;
-    }
-    struct usb_fs_endpoint *ep = &sdev->endpoints[AUDIO_PROBE_INDEX];
-    ep->ppBuffer = frames;
-    ep->pLength = lens;
-    ep->nFrames = AUDIO_PROBE_FRAMES;
-    ep->flags = 0;
-    ep->timeout = 200;
-
-    struct usb_fs_start start;
-    memset(&start, 0, sizeof(start));
-    start.ep_index = AUDIO_PROBE_INDEX;
-    long t0 = now_ms();
-    if (ioctl(sdev->fd, USB_FS_START, &start) != 0) {
-        log_line("usb_hotplug: audio probe: start failed (%s)", strerror(errno));
-    } else {
-        int done = 0;
-        for (int spin = 0; spin < 100 && !done; spin++) {
-            struct usb_fs_complete complete;
-            memset(&complete, 0, sizeof(complete));
-            if (ioctl(sdev->fd, USB_FS_COMPLETE, &complete) == 0) done = 1;
-            else if (errno != EBUSY) { log_line("usb_hotplug: audio probe: complete failed (%s)", strerror(errno)); break; }
-            else usleep(4000);
+    for (int k = 0; k < AUDIO_XFERS; k++) {
+        struct usb_fs_open op;
+        memset(&op, 0, sizeof(op));
+        op.max_bufsize = AUDIO_FRAMES * AUDIO_PKT;
+        op.max_frames = AUDIO_FRAMES;
+        op.ep_index = (uint8_t)(AUDIO_INDEX + k);
+        op.ep_no = iso_out;
+        if (ioctl(sdev->fd, USB_FS_OPEN, &op) != 0) {
+            log_line("usb_hotplug: %s audio endpoint 0x%02x not opened (%s): no jack audio", sdev->dev_path, iso_out, strerror(errno));
+            return 0;
         }
-        log_line("usb_hotplug: audio probe: transfer %s after %ld ms, status %d, %u of %u frames, first lengths %u %u, isoc time %u",
-                 done ? "completed" : "did not complete", now_ms() - t0, ep->status, ep->aFrames, ep->nFrames,
-                 lens[0], lens[1], ep->isoc_time_complete);
     }
-    struct usb_fs_close cl;
-    memset(&cl, 0, sizeof(cl));
-    cl.ep_index = AUDIO_PROBE_INDEX;
-    int closed = ioctl(sdev->fd, USB_FS_CLOSE, &cl);
-    log_line("usb_hotplug: audio probe: closed -> %d", closed);
-}
-
-void usb_hotplug_set_audio_probe(int on)
-{
-    g_audio_probe = on ? 1 : 0;
-    log_line("usb_hotplug: audio probe %s: it runs when an Xbox pad is next plugged in on a cable", on ? "armed" : "off");
+    log_line("usb_hotplug: %s jack audio endpoint 0x%02x ready", sdev->dev_path, iso_out);
+    return 1;
 }
 
 static int usb_fs_setup_device(usb_slot_device_t *sdev)
@@ -269,9 +240,7 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
 
     uint8_t in_addr = 0, out_addr = 0;
     int gip = (sdev->drv->flags & PADDRV_GIP) != 0;
-    int probe = gip && g_audio_probe;
-    uint8_t iso_out = 0, iso_in = 0;
-    if (probe) audio_probe_before_fs(sdev->fd, &iso_out, &iso_in);
+    uint8_t iso_out = gip && xbox_dongle_audio_enabled() ? audio_select_interface(sdev->fd, sdev->dev_path) : 0;
     find_usb_endpoints(sdev->fd, gip, &in_addr, &out_addr);
 
     if (in_addr == 0) {
@@ -285,7 +254,7 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
     memset(sdev->endpoints, 0, sizeof(sdev->endpoints));
     memset(&init, 0, sizeof(init));
     init.pEndpoints = sdev->endpoints;
-    init.ep_index_max = probe ? 3 : 2;
+    init.ep_index_max = iso_out ? AUDIO_INDEX + AUDIO_XFERS : 2;
 
     if (ioctl(sdev->fd, USB_FS_INIT, &init) != 0) {
         if (errno != ENOTTY && errno != ENXIO && errno != EIO && errno != EBADF) {
@@ -351,7 +320,7 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
     sdev->use_fs = 1;
     log_line("usb_hotplug: %s claimed via USB_FS (IN=0x%02x, OUT=0x%02x)",
              sdev->name, in_addr, out_addr);
-    if (probe) audio_probe_after_fs(sdev, iso_out);
+    sdev->audio_ok = iso_out && audio_open(sdev, iso_out);
     return 1;
 }
 
@@ -383,7 +352,12 @@ static int usb_fs_recv_packet(usb_slot_device_t *dev, uint8_t *buffer, uint32_t 
             struct usb_fs_complete complete;
             memset(&complete, 0, sizeof(complete));
             if (ioctl(dev->fd, USB_FS_COMPLETE, &complete) == 0) {
-                /* USB_FS_COMPLETE reports whichever endpoint finished, not the one asked for */
+                /* USB_FS_COMPLETE reports whichever endpoint finished, not the one asked for. An audio
+                 * transfer that finished must be queued again at once: back to the reader. */
+                if (complete.ep_index >= AUDIO_INDEX && complete.ep_index < AUDIO_INDEX + AUDIO_XFERS) {
+                    dev->audio_busy[complete.ep_index - AUDIO_INDEX] = 0;
+                    return 0;
+                }
                 if (complete.ep_index != dev->in_index) continue;
                 done = 1;
             } else if (errno != EBUSY && errno != ETIMEDOUT && errno != EAGAIN && errno != EWOULDBLOCK) {
@@ -441,6 +415,10 @@ static int usb_fs_send_packet(usb_slot_device_t *dev, const uint8_t *buffer, uin
                 dev->in_done = 1;
                 continue;
             }
+            if (complete.ep_index >= AUDIO_INDEX && complete.ep_index < AUDIO_INDEX + AUDIO_XFERS) {
+                dev->audio_busy[complete.ep_index - AUDIO_INDEX] = 0;
+                continue;
+            }
             return (ep->status == USB_ERR_NORMAL_COMPLETION || ep->status == USB_ERR_SHORT_XFER) ? (int)send_len : -1;
         }
         if (errno != EBUSY) return -1;
@@ -456,6 +434,7 @@ static void ack_gip_packet(usb_slot_device_t *dev, const uint8_t *report, int co
     while (offset + 4 <= (size_t)count) {
         const uint8_t *msg = report + offset;
         size_t payload = msg[3];
+        if (msg[1] & GIP_OPT_CHUNK) break;      /* a chunk carries an offset too, and gip_host acknowledges it */
         if ((msg[3] & 0x80) || payload < 2 || payload > 60 || offset + 4 + payload > (size_t)count) break;
         offset += 4 + payload;
         if ((msg[1] & 0x10) == 0) continue;
@@ -492,6 +471,64 @@ static void log_raw_report(int slot, const char *why, const uint8_t *report, int
 }
 
 #ifdef __PROSPERO__
+static int link_send(void *ctx, const uint8_t *gip, int len)
+{
+    return usb_fs_send_packet(ctx, gip, (uint32_t)len, 40) > 0;
+}
+
+/* Authenticates the pad, follows the headset on its jack and, once that streams, keeps both audio
+ * transfers queued. The samples come from the mix the Xbox adapter's thread prepares. */
+static void audio_pump(usb_slot_device_t *dev, long now, long started_at)
+{
+    gip_link_t *l = &dev->link;
+    if (!dev->audio_ok) return;
+    if (!l->auth_tried && now - started_at > AUDIO_AUTH_MS) gip_link_auth_start(l);
+    gip_link_tick(l, now);
+    if (l->hs_state != GIP_HS_STREAM) return;
+    if (l->hs_rate != 48000 || l->hs_ch != 2) {
+        log_line("usb_hotplug: slot %d headset wants %d Hz, %d ch: only 48 kHz stereo is sent on a cable",
+                 dev->slot, l->hs_rate, l->hs_ch);
+        dev->audio_ok = 0;
+        return;
+    }
+    if (g_audio_slot < 0) g_audio_slot = dev->slot;
+    if (g_audio_slot != dev->slot) return;
+
+    for (int k = 0; k < AUDIO_XFERS; k++) {
+        if (dev->audio_busy[k]) continue;
+        int16_t pcm[AUDIO_FRAMES * AUDIO_SAMPLES * 2];
+        xbox_dongle_usb_audio_read(pcm, AUDIO_FRAMES * AUDIO_SAMPLES);
+        for (int i = 0; i < AUDIO_FRAMES; i++) {
+            uint8_t *p = dev->audio_buf[k] + i * AUDIO_PKT;
+            int h = gip_audio_header(l, p, AUDIO_PAYLOAD);
+            memcpy(p + h, pcm + i * AUDIO_SAMPLES * 2, AUDIO_PAYLOAD);   /* little-endian, as the wire is */
+            dev->audio_frame[k][i] = p;
+            dev->audio_len[k][i] = (uint32_t)(h + AUDIO_PAYLOAD);
+        }
+        struct usb_fs_endpoint *ep = &dev->endpoints[AUDIO_INDEX + k];
+        ep->ppBuffer = dev->audio_frame[k];
+        ep->pLength = dev->audio_len[k];
+        ep->nFrames = AUDIO_FRAMES;
+        ep->flags = 0;
+        ep->timeout = 100;
+        struct usb_fs_start start;
+        memset(&start, 0, sizeof(start));
+        start.ep_index = (uint8_t)(AUDIO_INDEX + k);
+        if (ioctl(dev->fd, USB_FS_START, &start) == 0) {
+            dev->audio_busy[k] = 1;
+            dev->audio_fails = 0;
+            if (!dev->audio_playing) {
+                dev->audio_playing = 1;
+                log_line("usb_hotplug: slot %d jack audio streaming", dev->slot);
+            }
+        } else if (++dev->audio_fails >= AUDIO_GIVE_UP) {
+            log_line("usb_hotplug: slot %d refused %d audio transfers in a row (%s), jack audio is off for this pad",
+                     dev->slot, dev->audio_fails, strerror(errno));
+            dev->audio_ok = 0;
+        }
+    }
+}
+
 #define RUMBLE_EVERY_MS 20
 #define RUMBLE_GIVE_UP  5      /* a pad that refuses this many in a row gets no more: each costs up to 40 ms of input */
 
@@ -559,7 +596,6 @@ int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms)
     return (dev->drv->flags & PADDRV_GIP) ? PAD_RUMBLE_TRIGGERS : PAD_RUMBLE_MOTORS;
 }
 #else
-void usb_hotplug_set_audio_probe(int on) { (void)on; }
 int usb_hotplug_rumble_pads(void) { return 0; }
 int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms) { (void)slot; (void)levels; (void)ms; return PAD_RUMBLE_NONE; }
 #endif
@@ -641,6 +677,9 @@ static void *usb_reader_worker(void *arg)
     uint8_t rumble_probe[PAD_RUMBLE_MAX], last_l2 = 0, last_r2 = 0;
     dev->can_rumble = dev->use_fs && dev->has_out && pad_rumble_packet(dev->drv, &dev->rumble, 1, rumble_probe) > 0;
     log_line("usb_hotplug: slot %d %s", dev->slot, dev->can_rumble ? "takes rumble" : "has no rumble");
+    char link_name[40];
+    snprintf(link_name, sizeof(link_name), "usb_hotplug: slot %d", dev->slot);
+    gip_link_init(&dev->link, link_name, link_send, dev);
 #endif
 
     while (!dev->stop_thread) {
@@ -654,14 +693,17 @@ static void *usb_reader_worker(void *arg)
             usb_fs_send_packet(dev, x360_led, sizeof(x360_led), 40);
         }
         forward_rumble(dev, last_l2, last_r2, cur_time);
+        if (is_xbox_one) audio_pump(dev, cur_time, started_at);
 #endif
 
         int n = 0;
 #ifdef __PROSPERO__
         if (dev->use_fs) {
-            n = usb_fs_recv_packet(dev, report, sizeof(report), 15);
+            n = usb_fs_recv_packet(dev, report, sizeof(report), dev->audio_playing ? 4 : 15);
             if (n > 0 && is_xbox_one) {
                 ack_gip_packet(dev, report, n);
+                /* Authentication and the headset's packets are the link's, not input */
+                if (gip_link_rx(&dev->link, report, n)) n = 0;
             }
         }
 #else
@@ -749,11 +791,16 @@ static void *usb_reader_worker(void *arg)
             }
         }
 
+#ifdef __PROSPERO__
+        if (dev->audio_playing) continue;    /* the receive above already waited; audio cannot wait 4 ms more */
+#endif
         usleep(4000); /* ~250 Hz polling tick */
     }
 
 
 #ifdef __PROSPERO__
+    if (g_audio_slot == dev->slot) g_audio_slot = -1;
+    gip_link_closed(&dev->link);
     const pad_rumble_t still = { 0, 0, 0, 0 };
     if (dev->can_rumble && memcmp(&dev->rumble, &still, sizeof(still)) != 0) send_rumble(dev, &still);
     dev->can_rumble = 0;

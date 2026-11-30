@@ -16,7 +16,7 @@ LDLIBS    += -lScePad -lSceUserService -lSceSystemService -lSceAppInstUtil -ldl
 SRCS := src/util.c src/log.c src/ui_text.c src/profiles.c \
         src/usb_controllers.c src/pad_drivers.c src/pad_rumble.c src/usb_hotplug.c src/remap.c \
         src/bt_rtl.c src/bt_sched.c src/bt_adapter.c src/xbox_dongle.c src/trigger_effect.c src/haptics.c src/joycon_join.c src/launcher.c src/rest.c \
-        src/gip_crypto.c src/gip_rng.c src/p256-m.c \
+        src/gip_host.c src/gip_crypto.c src/gip_rng.c src/p256-m.c \
         src/bt/host.c src/bt/le.c src/bt/smp_crypto.c src/bt/bt_profiles.c src/bt/generic.c src/bt/crc32.c \
         src/shellui_inject.c src/ps5_vpad.c \
         src/web.c src/tcp_stream.c src/capture.c src/main.c

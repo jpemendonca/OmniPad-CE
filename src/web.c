@@ -434,15 +434,6 @@ static void handle_client(int cfd)
             strlen(ok), ok);
         write(cfd, res, (size_t)res_len);
     }
-    else if (strncmp(req, "POST /api/usbaudio_probe", 24) == 0) {
-        char *po = strstr(req, "on=");
-        usb_hotplug_set_audio_probe(po ? atoi(po + 3) : 1);
-        const char *ok = "{\"status\":\"ok\"}";
-        res_len = snprintf(res, sizeof(res),
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
-            strlen(ok), ok);
-        write(cfd, res, (size_t)res_len);
-    }
     else if (strncmp(req, "POST /api/haptics", 17) == 0) {
         /* Live tuning of DualSense-haptics -> rumble, so feel can be dialed in without redeploying.
          * e.g. POST /api/haptics?gain=6000&gate=4&mode=1&decay=65&enabled=1 (absent fields unchanged) */
