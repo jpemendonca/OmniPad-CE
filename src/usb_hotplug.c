@@ -67,6 +67,11 @@ typedef struct {
     int                   audio_busy[2];/* that transfer is queued in the kernel */
     int                   audio_fails;  /* audio transfers refused in a row */
     int                   audio_playing;
+    long                  audio_probe_at;
+    /* What the stream did since the last log line, while it is new */
+    long                  audio_log_at, audio_since;
+    unsigned              audio_sent, audio_ok_n, audio_bad_n, audio_ready, audio_asked;
+    int                   audio_bad_status, audio_peak;
     uint8_t               audio_buf[2][8 * 198];
     void                 *audio_frame[2][8];
     uint32_t              audio_len[2][8];
@@ -157,6 +162,7 @@ static void find_usb_endpoints(int fd, int gip, uint8_t *in_addr, uint8_t *out_a
 #define AUDIO_XFERS     2
 #define AUDIO_INDEX     2                    /* usb_fs indexes 2 and 3 */
 #define AUDIO_GIVE_UP   20                   /* transfers refused in a row before audio stops for this pad */
+#define AUDIO_PROBE_MS  3000                 /* how often a pad is asked whether a headset is on its jack */
 #define AUDIO_AUTH_MS   500                  /* let the pad settle after power-on before the handshake */
 
 /* The one pad on a cable that plays: the mix it reads has a single reader. -1: none. */
@@ -324,6 +330,19 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
     return 1;
 }
 
+/* An audio transfer finished: its slot is free again, and how it ended is counted. */
+static void audio_done(usb_slot_device_t *dev, int ep_index)
+{
+    const struct usb_fs_endpoint *ep = &dev->endpoints[ep_index];
+    dev->audio_busy[ep_index - AUDIO_INDEX] = 0;
+    if ((ep->status == USB_ERR_NORMAL_COMPLETION || ep->status == USB_ERR_SHORT_XFER) && ep->aFrames == ep->nFrames) {
+        dev->audio_ok_n++;
+    } else {
+        dev->audio_bad_n++;
+        dev->audio_bad_status = ep->status;
+    }
+}
+
 static int usb_fs_recv_packet(usb_slot_device_t *dev, uint8_t *buffer, uint32_t length, int timeout_ms)
 {
     if (!dev->use_fs) return -1;
@@ -355,7 +374,7 @@ static int usb_fs_recv_packet(usb_slot_device_t *dev, uint8_t *buffer, uint32_t 
                 /* USB_FS_COMPLETE reports whichever endpoint finished, not the one asked for. An audio
                  * transfer that finished must be queued again at once: back to the reader. */
                 if (complete.ep_index >= AUDIO_INDEX && complete.ep_index < AUDIO_INDEX + AUDIO_XFERS) {
-                    dev->audio_busy[complete.ep_index - AUDIO_INDEX] = 0;
+                    audio_done(dev, complete.ep_index);
                     return 0;
                 }
                 if (complete.ep_index != dev->in_index) continue;
@@ -416,7 +435,7 @@ static int usb_fs_send_packet(usb_slot_device_t *dev, const uint8_t *buffer, uin
                 continue;
             }
             if (complete.ep_index >= AUDIO_INDEX && complete.ep_index < AUDIO_INDEX + AUDIO_XFERS) {
-                dev->audio_busy[complete.ep_index - AUDIO_INDEX] = 0;
+                audio_done(dev, complete.ep_index);
                 continue;
             }
             return (ep->status == USB_ERR_NORMAL_COMPLETION || ep->status == USB_ERR_SHORT_XFER) ? (int)send_len : -1;
@@ -483,6 +502,10 @@ static void audio_pump(usb_slot_device_t *dev, long now, long started_at)
     gip_link_t *l = &dev->link;
     if (!dev->audio_ok) return;
     if (!l->auth_tried && now - started_at > AUDIO_AUTH_MS) gip_link_auth_start(l);
+    if (!l->hs_id && !l->auth_active && l->auth_tried && now - dev->audio_probe_at > AUDIO_PROBE_MS) {
+        dev->audio_probe_at = now;
+        gip_link_probe_headset(l);
+    }
     gip_link_tick(l, now);
     if (l->hs_state != GIP_HS_STREAM) return;
     if (l->hs_rate != 48000 || l->hs_ch != 2) {
@@ -494,10 +517,26 @@ static void audio_pump(usb_slot_device_t *dev, long now, long started_at)
     if (g_audio_slot < 0) g_audio_slot = dev->slot;
     if (g_audio_slot != dev->slot) return;
 
+    /* While the stream is new, say every 2 s what it did: transfers queued and how they ended, how
+     * much of what was asked the mix had ready, and the loudest sample. A silent jack with clean
+     * transfers and a zero peak has no source; with a nonzero peak the pad is not playing it. */
+    if (dev->audio_playing && now - dev->audio_since < 120000 && now - dev->audio_log_at >= 2000) {
+        log_line("usb_hotplug: slot %d audio: %u queued, %u done, %u failed (status %d), mix ready %u of %u frames, peak %d",
+                 dev->slot, dev->audio_sent, dev->audio_ok_n, dev->audio_bad_n, dev->audio_bad_status,
+                 dev->audio_ready, dev->audio_asked, dev->audio_peak);
+        dev->audio_log_at = now;
+        dev->audio_sent = dev->audio_ok_n = dev->audio_bad_n = dev->audio_ready = dev->audio_asked = 0;
+        dev->audio_bad_status = dev->audio_peak = 0;
+    }
     for (int k = 0; k < AUDIO_XFERS; k++) {
         if (dev->audio_busy[k]) continue;
         int16_t pcm[AUDIO_FRAMES * AUDIO_SAMPLES * 2];
-        xbox_dongle_usb_audio_read(pcm, AUDIO_FRAMES * AUDIO_SAMPLES);
+        dev->audio_ready += (unsigned)xbox_dongle_usb_audio_read(pcm, AUDIO_FRAMES * AUDIO_SAMPLES);
+        dev->audio_asked += AUDIO_FRAMES * AUDIO_SAMPLES;
+        for (int i = 0; i < AUDIO_FRAMES * AUDIO_SAMPLES * 2; i++) {
+            int v = pcm[i] < 0 ? -pcm[i] : pcm[i];
+            if (v > dev->audio_peak) dev->audio_peak = v;
+        }
         for (int i = 0; i < AUDIO_FRAMES; i++) {
             uint8_t *p = dev->audio_buf[k] + i * AUDIO_PKT;
             int h = gip_audio_header(l, p, AUDIO_PAYLOAD);
@@ -517,8 +556,10 @@ static void audio_pump(usb_slot_device_t *dev, long now, long started_at)
         if (ioctl(dev->fd, USB_FS_START, &start) == 0) {
             dev->audio_busy[k] = 1;
             dev->audio_fails = 0;
+            dev->audio_sent++;
             if (!dev->audio_playing) {
                 dev->audio_playing = 1;
+                dev->audio_since = dev->audio_log_at = now;
                 log_line("usb_hotplug: slot %d jack audio streaming", dev->slot);
             }
         } else if (++dev->audio_fails >= AUDIO_GIVE_UP) {

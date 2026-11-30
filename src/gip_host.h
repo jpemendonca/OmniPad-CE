@@ -52,6 +52,7 @@ typedef struct {
     uint8_t     auth_done;      /* handshake completed (COMPLETE sent) */
     uint8_t     auth_tried;     /* a handshake was already attempted on this connection */
     uint8_t     auth_last;      /* last handshake command sent */
+    long        auth_at;        /* when the handshake started */
     uint8_t     auth_do_ecdh;   /* deferred: compute ECDH and send HOST_PUBKEY after the transcript update */
     uint8_t     auth_do_complete; /* deferred: send CONTROL/COMPLETE after the transcript update */
     sha256_ctx  auth_ts;        /* running handshake transcript (SHA-256) */
@@ -88,6 +89,11 @@ int gip_link_rx(gip_link_t *l, const uint8_t *g, int len);
 /* Advance the headset negotiation on its timers. Call every few ms. Once hs_state is
  * GIP_HS_STREAM the caller sends the audio. */
 void gip_link_tick(gip_link_t *l, long now);
+
+/* Ask whether a headset is there. A pad announces its headset once: after OmniPad restarts, or
+ * when the pad was authenticated before, nothing says that something is in the jack. A headset
+ * that answers is taken up as if it had just appeared. */
+void gip_link_probe_headset(gip_link_t *l);
 
 /* The pad is gone. A pad that left in the middle of the handshake counts as a failed one. */
 void gip_link_closed(gip_link_t *l);

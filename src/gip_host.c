@@ -12,6 +12,8 @@
 #define GIP_AUD_UNMUTED     0x04        /* mute byte that opens the jack */
 #define GIP_PKT_MAX         58          /* longest GIP packet_length before chunking is required */
 #define AUTH_GIVE_UP        3           /* handshakes failed in a row before no more are started */
+#define AUTH_TIMEOUT_MS     4000        /* a handshake that got no further than this is dropped */
+#define HS_PROBE_ID         1           /* the client id a pad gives the headset on its jack */
 
 static volatile int g_auth_fails;       /* handshakes failed in a row, over every pad */
 static volatile int g_hs_detected;
@@ -113,36 +115,55 @@ int gip_audio_header(gip_link_t *l, uint8_t *buf, int payload_len)
     return n;
 }
 
+/* Any packet from a non-zero client id says a headset is there. */
+static void hs_seen(gip_link_t *l, uint8_t id)
+{
+    if (l->hs_id) return;
+    l->hs_id = id;
+    g_hs_detected = 1;
+    log_line("%s headset client %u is there (something is in the jack)", l->name, l->hs_id);
+}
+
+void gip_link_probe_headset(gip_link_t *l)
+{
+    if (l->hs_id || !xbox_dongle_audio_enabled()) return;
+    /* A headset did not answer IDENTIFY here, but it answers a format with the one it takes
+     * (Series pad on a cable, PS5, 1 Dec) */
+    uint8_t p[7] = { GIP_AUDIO_CTRL, (uint8_t)(GIP_OPT_INTERNAL | HS_PROBE_ID), hs_next_seq(l),
+                     3, GIP_AUD_SUB_FORMAT, GIP_AUD_FMT_24K_MONO, GIP_AUD_FMT_48K_STEREO };
+    link_send(l, p, sizeof(p));
+}
+
+/* The headset's answer to IDENTIFY: its descriptor, which says the audio formats it takes. */
+static void hs_identify(gip_link_t *l, const uint8_t *pl, int pllen)
+{
+    if (pllen < 22) return;
+    /* descriptor: 16 unknown bytes, then 8 le16 offsets; audio_formats is the 3rd (bytes 20-21) */
+    unsigned off = (unsigned)pl[20] | ((unsigned)pl[21] << 8);
+    unsigned upllen = (unsigned)pllen;
+    if (!off || off + 1u >= upllen) return;
+    uint8_t count = pl[off];
+    if (!count || off + 1u + (unsigned)count * 2u > upllen) return;
+    l->hs_in = pl[off + 1];
+    hs_set_format(l, pl[off + 2]);
+    log_line("%s headset formats=%u in=%02x out=%02x (%d Hz, %d ch)",
+             l->name, count, l->hs_in, l->hs_out, l->hs_rate, l->hs_ch);
+    if (xbox_dongle_audio_enabled() && l->hs_state <= GIP_HS_IDENTIFY) {
+        hs_send_format(l); l->hs_state = GIP_HS_FORMAT; l->hs_at = now_ms();
+    }
+}
+
 /* A GIP packet from a pad's headset client (non-zero id): drive the negotiation. */
-static void hs_handle_gip(gip_link_t *l, const uint8_t *g, int len, uint8_t opt)
+static void hs_handle_gip(gip_link_t *l, const uint8_t *g, int len)
 {
     uint8_t cmd = g[0];
-    if (!l->hs_id) {
-        l->hs_id = opt & 0x0f;
-        g_hs_detected = 1;
-        log_line("%s headset client %u appeared (something is in the jack)", l->name, l->hs_id);
-    }
     int hlen = (g[3] & 0x80) ? 6 : 4;           /* even-padded GIP header */
     const uint8_t *pl = g + hlen;
     int pllen = len - hlen;
     if (pllen < 0) return;
 
-    if (cmd == GIP_IDENTIFY && pllen >= 22) {
-        /* descriptor: 16 unknown bytes, then 8 le16 offsets; audio_formats is the 3rd (bytes 20-21) */
-        unsigned off = (unsigned)pl[20] | ((unsigned)pl[21] << 8);
-        unsigned upllen = (unsigned)pllen;
-        if (off && off + 1u < upllen) {
-            uint8_t count = pl[off];
-            if (count && off + 1u + (unsigned)count * 2u <= upllen) {
-                l->hs_in = pl[off + 1];
-                hs_set_format(l, pl[off + 2]);
-                log_line("%s headset formats=%u in=%02x out=%02x (%d Hz, %d ch)",
-                         l->name, count, l->hs_in, l->hs_out, l->hs_rate, l->hs_ch);
-                if (xbox_dongle_audio_enabled() && l->hs_state <= GIP_HS_IDENTIFY) {
-                    hs_send_format(l); l->hs_state = GIP_HS_FORMAT; l->hs_at = now_ms();
-                }
-            }
-        }
+    if (cmd == GIP_IDENTIFY) {
+        hs_identify(l, pl, pllen);
     } else if (cmd == GIP_AUDIO_CTRL && pllen >= 1) {
         if (pl[0] == GIP_AUD_SUB_FORMAT && pllen >= 3 && l->hs_state == GIP_HS_FORMAT) {
             if (pl[2] != l->hs_out) {           /* the pad proposes another format: adopt and resend */
@@ -160,6 +181,12 @@ static void hs_handle_gip(gip_link_t *l, const uint8_t *g, int len, uint8_t opt)
 
 void gip_link_tick(gip_link_t *l, long now)
 {
+    /* A pad that was authenticated before OmniPad started does not answer a second handshake. That
+     * is not a pad that failed one. */
+    if (l->auth_active && now - l->auth_at > AUTH_TIMEOUT_MS) {
+        l->auth_active = 0;
+        log_line("%s no answer to the auth handshake: it may be authenticated already", l->name);
+    }
     if (!xbox_dongle_audio_enabled()) { if (l->hs_state != GIP_HS_NONE) l->hs_state = GIP_HS_NONE; return; }
     if (!l->hs_id) return;
 
@@ -306,6 +333,7 @@ void gip_link_auth_start(gip_link_t *l)
     if (!xbox_dongle_audio_enabled() || g_auth_fails >= AUTH_GIVE_UP) return;
     sha256_init(&l->auth_ts);
     l->auth_active = 1; l->auth_done = 0; l->auth_tried = 1;
+    l->auth_at = now_ms();
     l->auth_do_ecdh = 0; l->auth_do_complete = 0;
     p256_generate_random(l->auth_rh, 32);
     uint8_t pkt[58];                            /* header10 + random32 + unknown4 + unknown4 + trailer8 */
@@ -458,6 +486,8 @@ static void gip_reassemble(gip_link_t *l, const uint8_t *g, int len)
         if (plen == 0) {                        /* empty chunk: transfer complete */
             if (cmd == GIP_AUTHENTICATE && l->auth_active)
                 auth_process_payload(l, l->chunk_buf, (int)l->chunk_total);
+            else if (cmd == GIP_IDENTIFY && (opt & 0x0f))   /* the headset's descriptor is too long for one packet */
+                hs_identify(l, l->chunk_buf, (int)l->chunk_total);
             l->chunk_on = 0;
         }
     }
@@ -467,8 +497,9 @@ int gip_link_rx(gip_link_t *l, const uint8_t *g, int len)
 {
     if (len < 4) return 0;
     uint8_t cmd = g[0], opt = g[1];
+    if (opt & 0x0f) hs_seen(l, opt & 0x0f);                        /* an accessory: the headset */
     if (opt & GIP_OPT_CHUNK) { gip_reassemble(l, g, len); return 1; }
-    if (opt & 0x0f) { hs_handle_gip(l, g, len, opt); return 1; }   /* an accessory: the headset */
+    if (opt & 0x0f) { hs_handle_gip(l, g, len); return 1; }
     if (cmd == GIP_AUTHENTICATE) {
         if (l->auth_active) {
             int hl = (g[3] & 0x80) ? 5 : 4;
