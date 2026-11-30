@@ -26,7 +26,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **Machenike G5 Pro / G5 Pro Max SE** | 2.4GHz USB Dongle or USB-C Cable | 🟢 **Verified on PS5 Hardware** | Fully tested & verified in real 3-player gameplay on FW 13.60. Instant plug & play. |
 | **ShanWan 2.4G Gamepad** | 2.4GHz USB Dongle (`1a34:f517`) | 🟢 **Verified on PS5 Hardware** | Dongle shared with Machenike; dispatches via native XInput report parser. |
 | **Microsoft Xbox Series X\|S** | USB-C Cable (`045e:0b12`) | 🟢 **Verified on PS5 Hardware (community)** | Decodes GIP input reports (`0x20`). On this cable, Share acts as the touchpad and can be changed with Map buttons. Also works over Bluetooth, see section 3. |
-| **Microsoft Xbox Series X\|S** | Xbox Wireless Adapter (`045e:02e6`) | 🟢 **Verified on PS5 Hardware** | FW 11.40, two pads at once. Needs `FW_ACC_00U.bin` copied to the console (see the README). The 48-byte GIP report is the same as on the cable: Share acts as the touchpad. Battery shown. No rumble yet. |
+| **Microsoft Xbox Series X\|S** | Xbox Wireless Adapter (`045e:02e6`) | 🟢 **Verified on PS5 Hardware** | FW 11.40, two pads at once. Needs `FW_ACC_00U.bin` copied to the console (see the README). The 48-byte GIP report is the same as on the cable: Share acts as the touchpad. Battery shown. Rumble, trigger effects on the trigger motors, DualSense haptics as rumble (off by default) and audio at the pad's 3.5 mm jack (see the README). |
 | **Microsoft Xbox One** | Micro-USB Cable | 🟢 **Verified on PS5 Hardware (community)** | Same GIP decoder as the Series pad. A user confirmed it working on a cable (29 Nov). |
 | **Microsoft Xbox 360 Controller** | Wired USB Cable (`045e:028e`) | 🟡 **Experimental (Spec-Implemented)** | Standard XInput report parser and periodic LED keepalive implemented. |
 | **Sony DualShock 4** | Micro-USB Cable (`054c:05c4`/`09cc`) | 🟢 **Verified on PS5 Hardware (community)** | Verified with a CUH-ZCT1 (`054c:05c4`): 64-byte HID reports at 250Hz, buttons and sticks mapped correctly. `09cc` (CUH-ZCT2) not yet tested. Also works over Bluetooth, see section 3. |
@@ -137,6 +137,8 @@ When non-DualSense controllers are emulated as virtual DualSense devices, the fo
 | **PS / Home Button** | ✅ Fully Supported | Opens the native profile selector and control center. |
 | **Touchpad Click** | ✅ Fully Supported | Mapped to open maps and in-game menu functions. A pad with no touchpad button can get it from the dashboard, with Map buttons. |
 | **Multi-touch Touchpad Surface** | ❌ Not Supported | Non-Sony controllers lack a capacitive touch surface. |
-| **Adaptive Triggers (Motor Force)** | ❌ Not Supported | Non-DualSense controllers do not have internal resistance motors. |
-| **Advanced DualSense Haptics** | ❌ Not Supported | Rumble is not passed to any controller yet. |
+| **Rumble** | 🟡 Xbox Wireless Adapter only | The game's vibration plays on Xbox pads connected through the adapter. Not passed to other pads yet. |
+| **Adaptive Triggers (Motor Force)** | 🟡 Xbox Wireless Adapter only | Non-DualSense controllers do not have internal resistance motors. On the adapter, the effect plays as a buzz on the pad's trigger motors. |
+| **Advanced DualSense Haptics** | 🟡 Xbox Wireless Adapter only | Turned into rumble (experimental, off by default), and played as audio at the pad's 3.5 mm jack. Tested on FW 11.40. |
+| **Controller Jack Audio** | 🟡 Xbox Wireless Adapter only | Game sound and the haptic signal at the pad's 3.5 mm jack, each with its own volume. No microphone. Tested on FW 11.40. |
 | **Gyroscope / Accelerometer (IMU)** | ❌ Neutral Only | Fixed to identity quaternion. (Roadmap for motion-capable controllers). |

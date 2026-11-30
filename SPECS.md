@@ -12,9 +12,9 @@ In scope:
 
 Out of scope:
 - The console's internal Bluetooth radio.
-- DualSense haptics and adaptive triggers on other pads.
+- Rumble, haptics and adaptive triggers on pads other than those on the Xbox Wireless Adapter.
 - The touchpad as a surface (it is a single click).
-- The Microsoft Xbox Wireless Adapter.
+- The microphone of a headset plugged into a pad.
 
 ## Architecture
 
@@ -119,6 +119,13 @@ There are none. No `.env`, keys or accounts. The only external input is the Real
 GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
 
 ## Decisions
+
+- **2026-11-30: feedback and audio for pads on the Xbox Wireless Adapter** (`xbox_dongle.c`, `haptics.c`, `trigger_effect.c`, `gip_crypto.c`). Learned on the PS5 (FW 11.40, Series pad):
+  - Classic vibration and trigger effects come from `scePadVirtualDeviceGetRemoteSetting` and go out as the GIP motor command. A trigger effect becomes a level on that trigger's motor.
+  - DualSense haptics are audio and never reach that call. They are read from `orbis_audiod`'s memory with `mdbg_copyout`: a pool of 256-sample float grains, replayed by following the grain the mixer wrote last. Game audio comes from the same process's output rings (stereo float, 48 kHz), read 768 frames behind the write head.
+  - Every read of `orbis_audiod` happens on the adapter's thread. Reading it from a second thread at the same time hung OmniPad until the console was restarted.
+  - A pad sends audio to its jack only after the GIP authentication handshake (ECDH on P-256, with the vendored p256-m). Audio then goes as one packet per 8 ms; sending in bursts was audible.
+  - The buffers are found by their region's type, size and a signature or header inside it, not by address. The offsets inside the haptic region are the ones seen on FW 11.40: a firmware that lays it out differently does not match, and the feature stays off.
 
 - **2026-11-29: Xbox Wireless Adapter support** (`xbox_dongle.c`). It runs in userland over `/dev/ugen`, like the Bluetooth adapter. Four things were learned on the PS5 (FW 11.40, adapter `045e:02e6`, Series pad firmware 5.22):
   - The TXWI length of a pad's data frame leaves out the 2 pad bytes the chip strips. With them, the pad dropped 1.5 s after it announced.
