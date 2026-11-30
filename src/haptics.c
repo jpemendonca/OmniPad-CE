@@ -339,6 +339,156 @@ int haptics_audio_pull(int16_t *dst, int frames)
     return frames;
 }
 
+/* ---- Game audio: orbis_audiod's output-bus rings -------------------------------------------
+ * Found offline in the same dumps (research/dumps/audiod_*): seven anonymous rw regions of exactly
+ * 128 KB, each one a ring with a 16-byte header { u32 size = 0x20000, u32 write_off, u32 time_us,
+ * u32 write_off } followed by interleaved stereo float32 at 48 kHz. write_off counts from the
+ * region start and wraps inside the data area (size - header). The mixer appends 256 frames at a
+ * time. Unlike the haptic pool this is a true ring with its write head published, so we just
+ * follow it a fixed cushion behind. Reads are one 16-byte header plus one small block per tick,
+ * always from the dongle thread (never mdbg-read orbis_audiod from a second thread). */
+#define GA_RING_SIZE   0x20000u
+#define GA_HDR         0x10u
+#define GA_DATA        (GA_RING_SIZE - GA_HDR)
+#define GA_REGION_TYPE 1
+#define GA_MAX_RINGS   8
+#define GA_FRAME_BYTES 8u                        /* stereo float32 */
+#define GA_CUSHION     768u                      /* frames kept between us and the write head */
+#define GA_MAX_LAG     4096u                     /* further behind than this: jump forward */
+#define GA_MAX_FRAMES  512
+#define GA_FADE_FRAMES 256
+
+static uint64_t g_ga_va[GA_MAX_RINGS];
+static int      g_ga_n = 0;                      /* rings located (0 = not located) */
+static int      g_ga_pid = -1;
+static int      g_ga_retry = 0;                  /* ticks until the next locate attempt */
+static int      g_ga_bus = 0;                    /* which ring to play (dashboard bus=) */
+static int      g_ga_cur_bus = -1;
+static int      g_ga_gain_pct = 400;             /* the mix sits around -15 dBFS; lift it */
+static uint32_t g_ga_cur = 0;                    /* our read offset inside the data area */
+static int      g_ga_synced = 0;
+static int      g_ga_waiting = 0;                /* ran dry: wait for the cushion to refill */
+static int      g_ga_fade = 0;                   /* fade-in frames left after a (re)sync */
+
+static int ga_header(pid_t pid, uint64_t va, uint32_t *write_off)
+{
+    uint32_t h[4];
+    if (mdbg_copyout(pid, (intptr_t)va, h, sizeof(h)) != 0) return -1;
+    if (h[0] != GA_RING_SIZE || h[1] < GA_HDR || h[1] >= GA_RING_SIZE) return -1;
+    *write_off = (h[1] - GA_HDR) & ~(GA_FRAME_BYTES - 1);
+    return 0;
+}
+
+static int ga_locate(void)
+{
+    pid_t pid = find_process_by_name("orbis_audiod.elf");
+    if (pid <= 0) pid = find_process_by_name("orbis_audiod");
+    if (pid <= 0) return 0;
+
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, pid };
+    size_t size = 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0 || size == 0) return 0;
+    size = size * 2 + 16384;
+    uint8_t *buf = malloc(size);
+    if (!buf) return 0;
+    if (sysctl(mib, 4, buf, &size, NULL, 0) != 0) { free(buf); return 0; }
+
+    int n = 0;
+    for (uint8_t *p = buf; p + 16 <= buf + size && n < GA_MAX_RINGS;) {
+        struct kinfo_vmentry *kv = (struct kinfo_vmentry *)p;
+        if (kv->kve_structsize <= 0) break;
+        uint64_t rsz = (uint64_t)kv->kve_end - (uint64_t)kv->kve_start;
+        int pr = kv->kve_protection;
+        uint32_t w;
+        if (kv->kve_type == GA_REGION_TYPE && rsz == GA_RING_SIZE
+            && (pr & KVME_PROT_READ) && (pr & KVME_PROT_WRITE)
+            && ga_header(pid, (uint64_t)kv->kve_start, &w) == 0)
+            g_ga_va[n++] = (uint64_t)kv->kve_start;
+        p += kv->kve_structsize;
+    }
+    free(buf);
+    if (!n) return 0;
+    g_ga_pid = pid;
+    g_ga_n = n;
+    g_ga_synced = 0;
+    log_line("gameaudio: located %d bus rings in orbis_audiod pid %d, first at 0x%lx",
+             n, pid, (unsigned long)g_ga_va[0]);
+    return 1;
+}
+
+/* Linear up to 0.7, then a soft knee to 1.0: music stays clean, peaks don't wrap or crackle. */
+static float ga_limit(float x)
+{
+    float a = fabsf(x);
+    if (a <= 0.7f) return x;
+    a = 0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f);
+    return x < 0.0f ? -a : a;
+}
+
+void gameaudio_reset(void) { g_ga_synced = 0; g_ga_waiting = 0; }
+void gameaudio_set_bus(int idx) { g_ga_bus = idx < 0 ? 0 : idx >= GA_MAX_RINGS ? GA_MAX_RINGS - 1 : idx; }
+int  gameaudio_bus(void) { return g_ga_bus; }
+int  gameaudio_buses(void) { return g_ga_n; }
+void gameaudio_set_gain(int pct) { g_ga_gain_pct = pct < 0 ? 0 : pct > 1600 ? 1600 : pct; }
+int  gameaudio_gain(void) { return g_ga_gain_pct; }
+
+int gameaudio_pull(int16_t *dst, int frames)
+{
+    if (frames <= 0) return 0;
+    if (frames > GA_MAX_FRAMES) frames = GA_MAX_FRAMES;
+    if (!g_ga_n) {
+        if (g_ga_retry > 0) { g_ga_retry--; return 0; }
+        g_ga_retry = 250;                        /* ~2 s between attempts at the 8 ms pump rate */
+        elevate_privileges();                    /* idempotent; needed for mdbg into the daemon */
+        if (!ga_locate()) return 0;
+    }
+    int bus = g_ga_bus < g_ga_n ? g_ga_bus : 0;
+    if (bus != g_ga_cur_bus) { g_ga_cur_bus = bus; g_ga_synced = 0; }
+    uint64_t va = g_ga_va[bus];
+
+    uint32_t w;
+    if (ga_header(g_ga_pid, va, &w) != 0) {      /* daemon restarted or the mapping moved */
+        g_ga_n = 0; g_ga_synced = 0;
+        log_line("gameaudio: ring header read failed, will re-locate");
+        return 0;
+    }
+
+    uint32_t need = (uint32_t)frames * GA_FRAME_BYTES;
+    uint32_t avail = (w + GA_DATA - g_ga_cur) % GA_DATA;
+    if (!g_ga_synced || avail > GA_MAX_LAG * GA_FRAME_BYTES) {
+        g_ga_cur = (w + GA_DATA - GA_CUSHION * GA_FRAME_BYTES) % GA_DATA;
+        avail = GA_CUSHION * GA_FRAME_BYTES;
+        g_ga_synced = 1; g_ga_waiting = 0; g_ga_fade = GA_FADE_FRAMES;
+    }
+    if (g_ga_waiting && avail >= GA_CUSHION * GA_FRAME_BYTES) { g_ga_waiting = 0; g_ga_fade = GA_FADE_FRAMES; }
+    if (g_ga_waiting || avail < need) {          /* ran dry: silence until the cushion is back */
+        g_ga_waiting = 1;
+        return 0;
+    }
+
+    static float fb[GA_MAX_FRAMES * 2];
+    uint32_t first = GA_DATA - g_ga_cur;
+    if (first > need) first = need;
+    if (mdbg_copyout(g_ga_pid, (intptr_t)(va + GA_HDR + g_ga_cur), fb, first) != 0
+        || (first < need && mdbg_copyout(g_ga_pid, (intptr_t)(va + GA_HDR), (uint8_t *)fb + first, need - first) != 0)) {
+        g_ga_n = 0; g_ga_synced = 0;
+        return 0;
+    }
+    g_ga_cur = (g_ga_cur + need) % GA_DATA;
+
+    float gain = (float)g_ga_gain_pct / 100.0f;
+    for (int i = 0; i < frames; i++) {
+        float k = gain;
+        if (g_ga_fade > 0) { k *= (float)(GA_FADE_FRAMES - g_ga_fade) / (float)GA_FADE_FRAMES; g_ga_fade--; }
+        for (int ch = 0; ch < 2; ch++) {
+            float f = fb[i * 2 + ch];
+            if (f != f) f = 0.0f;
+            dst[i * 2 + ch] = (int16_t)(ga_limit(f * k) * 32767.0f);
+        }
+    }
+    return frames;
+}
+
 #else  /* host build: no PS5 memory to read */
 
 int haptics_init(void) { return 0; }
@@ -357,5 +507,12 @@ void haptics_set_audio_lag(int ms) { (void)ms; }
 int haptics_audio_lag(void) { return 0; }
 void haptics_set_follow_buf(int idx) { (void)idx; }
 int haptics_follow_buf(void) { return -1; }
+int gameaudio_pull(int16_t *dst, int frames) { (void)dst; (void)frames; return 0; }
+void gameaudio_reset(void) {}
+void gameaudio_set_bus(int idx) { (void)idx; }
+int gameaudio_bus(void) { return 0; }
+int gameaudio_buses(void) { return 0; }
+void gameaudio_set_gain(int pct) { (void)pct; }
+int gameaudio_gain(void) { return 0; }
 
 #endif

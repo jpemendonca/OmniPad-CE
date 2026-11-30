@@ -60,4 +60,15 @@ int  haptics_audio_lag(void);
 void haptics_set_follow_buf(int idx);
 int  haptics_follow_buf(void);
 
+/* Game audio for the same jack: pull `frames` stereo frames (interleaved S16LE, 48 kHz) from one of
+ * orbis_audiod's output-bus rings, following its write head. Returns the frames written, or 0 while
+ * the rings aren't located or the cushion is refilling. Call only from the dongle thread. */
+int  gameaudio_pull(int16_t *dst, int frames);
+void gameaudio_reset(void);                  /* resync to the write head on the next pull */
+void gameaudio_set_bus(int idx);             /* which ring to play, 0 = first */
+int  gameaudio_bus(void);
+int  gameaudio_buses(void);                  /* rings located so far */
+void gameaudio_set_gain(int pct);            /* 100 = as mixed */
+int  gameaudio_gain(void);
+
 #endif /* HAPTICS_H */

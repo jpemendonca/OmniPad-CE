@@ -282,10 +282,11 @@ static void handle_client(int cfd)
         int jlen = snprintf(json, sizeof(json),
             "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,"
             "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,"
-            "\"padaudio_mode\":%d,\"padaudio_level\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
+            "\"padaudio_mode\":%d,\"padaudio_haptics\":%d,\"padaudio_game\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
             ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now,
             haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled(),
-            xbox_dongle_audio_mode(), xbox_dongle_audio_level(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
+            xbox_dongle_audio_mode(), xbox_dongle_haptic_level(), xbox_dongle_game_level(),
+            xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
 
         for (int i = 0; i < MAX_SLOTS; i++) {
             vpad_slot_info_t info;
@@ -444,17 +445,24 @@ static void handle_client(int cfd)
         write(cfd, res, (size_t)res_len);
     }
     else if (strncmp(req, "POST /api/padaudio", 18) == 0) {
-        /* Prototype: play a 440 Hz test tone out an Xbox pad's 3.5mm jack to prove the audio path.
-         * e.g. POST /api/padaudio?tone=1 . Plug a headset/transducer into the pad first. */
-        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test="), *plv = strstr(req, "level="), *plg = strstr(req, "lag="), *pbf = strstr(req, "buf=");
+        /* Audio out an Xbox pad's 3.5mm jack: mode= (0 off, 1 haptics, 2 game, 3 both), hlevel= and
+         * glevel= (each source's volume, %), test=1 (melody). bus=, ggain=, buf= are tuning knobs. */
+        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test="), *phl = strstr(req, "hlevel="), *pgl = strstr(req, "glevel="),
+             *plg = strstr(req, "lag="), *pbf = strstr(req, "buf="),
+             *pbus = strstr(req, "bus="), *pgg = strstr(req, "ggain=");
         if (pm) xbox_dongle_set_audio_mode(atoi(pm + 5));
-        if (plv) xbox_dongle_set_audio_level(atoi(plv + 6));
+        if (phl) xbox_dongle_set_haptic_level(atoi(phl + 7));
+        if (pgl) xbox_dongle_set_game_level(atoi(pgl + 7));
+        if (pm || phl || pgl) xbox_dongle_audio_save();
         if (plg) haptics_set_audio_lag(atoi(plg + 4));
         if (pbf) haptics_set_follow_buf(atoi(pbf + 4));   /* buf=-1 auto, else fixed pool buffer index */
+        if (pbus) gameaudio_set_bus(atoi(pbus + 4));       /* which orbis_audiod bus ring to play */
+        if (pgg) gameaudio_set_gain(atoi(pgg + 6));        /* game-audio gain, percent */
         if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 9000 : 0);   /* test=1 => ~9 s melody */
-        char ok[200];
-        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"level\":%d,\"lag\":%d,\"buf\":%d,\"jack\":%d,\"streaming\":%d}",
-                 xbox_dongle_audio_mode(), xbox_dongle_audio_level(), haptics_audio_lag(), haptics_follow_buf(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
+        char ok[260];
+        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"hlevel\":%d,\"glevel\":%d,\"lag\":%d,\"buf\":%d,\"bus\":%d,\"buses\":%d,\"ggain\":%d,\"jack\":%d,\"streaming\":%d}",
+                 xbox_dongle_audio_mode(), xbox_dongle_haptic_level(), xbox_dongle_game_level(), haptics_audio_lag(), haptics_follow_buf(),
+                 gameaudio_bus(), gameaudio_buses(), gameaudio_gain(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

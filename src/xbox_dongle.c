@@ -356,13 +356,15 @@ static struct {
     uint8_t         test_level[2];
     long            test_until;
     volatile int    audio_mode;     /* jack audio source: 0 off, 1 haptics, 2 game, 3 both */
-    volatile int    audio_level;    /* master output volume 0-100 % (default 40) */
+    volatile int    audio_hlevel;   /* haptics volume at the jack, 0-100 % */
+    volatile int    audio_glevel;   /* game-audio volume at the jack, 0-100 % */
     volatile long   tone_until;     /* the test melody plays out the jack while now_ms() < this */
     volatile long   tone_start;     /* when the test melody began (for note timing) */
     volatile int    hs_detected;    /* a headset client was seen on some pad (for the dashboard) */
     volatile int    hs_streaming;   /* at least one headset reached the streaming state */
     volatile int    auth_fails;     /* consecutive auth failures; stop trying after a few (safety) */
-} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1, .audio_level = 40 };
+} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1,
+          .audio_mode = 3, .audio_hlevel = 40, .audio_glevel = 40 };   /* haptics + game, on by default */
 
 enum { AUDIO_OFF = 0, AUDIO_HAPTICS = 1, AUDIO_GAME = 2, AUDIO_BOTH = 3 };
 
@@ -1153,12 +1155,44 @@ void xbox_dongle_set_audio_mode(int mode)
     g_xb.audio_mode = mode;
     g_xb.auth_fails = 0;                         /* let auth retry when the feature is (re)enabled */
     if (mode == AUDIO_OFF) g_xb.hs_streaming = 0;
+    gameaudio_reset();                           /* start from the live write head, not a stale offset */
     static const char *names[] = { "off", "haptics", "game audio", "haptics + game" };
     log_line("xbox: jack audio mode = %s", names[mode]);
 }
 int xbox_dongle_audio_mode(void) { return g_xb.audio_mode; }
-void xbox_dongle_set_audio_level(int pct) { g_xb.audio_level = pct < 0 ? 0 : pct > 100 ? 100 : pct; }
-int xbox_dongle_audio_level(void) { return g_xb.audio_level; }
+static int pct_clamp(int pct) { return pct < 0 ? 0 : pct > 100 ? 100 : pct; }
+void xbox_dongle_set_haptic_level(int pct) { g_xb.audio_hlevel = pct_clamp(pct); }
+int xbox_dongle_haptic_level(void) { return g_xb.audio_hlevel; }
+void xbox_dongle_set_game_level(int pct) { g_xb.audio_glevel = pct_clamp(pct); }
+int xbox_dongle_game_level(void) { return g_xb.audio_glevel; }
+
+/* The jack-audio choices survive a restart: a relaunch must not reset the volumes someone set. */
+#define AUDIO_CFG_PATH "/data/anypad/padaudio.cfg"
+
+void xbox_dongle_audio_save(void)
+{
+    FILE *f = fopen(AUDIO_CFG_PATH ".tmp", "w");
+    if (!f) { log_line("xbox: cannot write %s", AUDIO_CFG_PATH); return; }
+    fprintf(f, "mode=%d\nhaptics=%d\ngame=%d\n", g_xb.audio_mode, g_xb.audio_hlevel, g_xb.audio_glevel);
+    if (fclose(f) != 0 || rename(AUDIO_CFG_PATH ".tmp", AUDIO_CFG_PATH) != 0)
+        log_line("xbox: cannot save %s", AUDIO_CFG_PATH);
+}
+
+static void audio_load(void)
+{
+    FILE *f = fopen(AUDIO_CFG_PATH, "r");
+    if (!f) return;                              /* first run: keep the defaults */
+    char line[64];
+    while (fgets(line, sizeof(line), f)) {
+        int v;
+        if (sscanf(line, "mode=%d", &v) == 1) { if (v >= AUDIO_OFF && v <= AUDIO_BOTH) g_xb.audio_mode = v; }
+        else if (sscanf(line, "haptics=%d", &v) == 1) g_xb.audio_hlevel = pct_clamp(v);
+        else if (sscanf(line, "game=%d", &v) == 1) g_xb.audio_glevel = pct_clamp(v);
+    }
+    fclose(f);
+    log_line("xbox: jack audio restored: mode %d, haptics %d%%, game %d%%",
+             g_xb.audio_mode, g_xb.audio_hlevel, g_xb.audio_glevel);
+}
 void xbox_dongle_test_tone(int ms)              /* play the test melody out the jack for `ms` */
 {
     if (ms < 0) ms = 0; if (ms > 20000) ms = 20000;
@@ -1224,8 +1258,8 @@ static void hs_send_unmute(xb_dev_t *d, int wcid, xb_client_t *c)
 }
 
 /* Build one audio-samples packet: GIP header (varint length, padded to even) + S16LE PCM. The PCM
- * is a 440 Hz test tone while the test button is held, otherwise the selected source (haptics now;
- * game audio later). */
+ * is a test melody while the test button is held, otherwise the selected source: haptics, the game
+ * mix, or both summed. */
 static int hs_build_audio(uint8_t *buf, xb_client_t *c)
 {
     int n = 0;
@@ -1239,10 +1273,15 @@ static int hs_build_audio(uint8_t *buf, xb_client_t *c)
 
     int frames = c->hs_frame / (2 * c->hs_ch);
     int16_t mono[1024];
-    int have = 0;
+    int16_t game[2 * 512];
+    int have = 0, ghave = 0;
+    int dec = c->hs_rate > 0 ? 48000 / c->hs_rate : 1;   /* game audio is 48 kHz: 1, 2 or 3 in per out */
+    if (dec < 1) dec = 1;
     int testing = now_ms() < g_xb.tone_until;
     if (!testing && (g_xb.audio_mode == AUDIO_HAPTICS || g_xb.audio_mode == AUDIO_BOTH))
         have = haptics_audio_pull(mono, frames);         /* live haptic PCM (48 kHz mono) */
+    if (!testing && (g_xb.audio_mode == AUDIO_GAME || g_xb.audio_mode == AUDIO_BOTH) && frames * dec <= 512)
+        ghave = gameaudio_pull(game, frames * dec) / dec;   /* live game mix (48 kHz stereo) */
 
     static const double TWO_PI = 6.28318530717958647692;
     /* Test signal: a short recognizable melody (C-major scale up then down) with a couple of
@@ -1256,20 +1295,33 @@ static int hs_build_audio(uint8_t *buf, xb_client_t *c)
     double freq = melody[note];
     double step = TWO_PI * freq / (double)c->hs_rate;
     for (int i = 0; i < frames; i++) {
-        int16_t s;
+        int l, r;
+        int16_t s = 0;
         if (testing) {
             double v = (freq > 0.0)
                      ? (sin(c->hs_phase) * 0.55 + sin(c->hs_phase * 2.0) * 0.28 + sin(c->hs_phase * 3.0) * 0.13)
                      : 0.0;                               /* the 0 Hz slot is a rest */
             s = (int16_t)(v * 10000.0);
             c->hs_phase += step; if (c->hs_phase > TWO_PI) c->hs_phase -= TWO_PI;
-        } else {
-            s = i < have ? mono[i] : 0;                  /* silence if the source has no data yet */
         }
-        s = (int16_t)((int)s * g_xb.audio_level / 100);  /* master volume */
-        for (int ch = 0; ch < c->hs_ch; ch++) {          /* same sample on both channels (mono source) */
-            buf[n++] = (uint8_t)(s & 0xff);
-            buf[n++] = (uint8_t)((s >> 8) & 0xff);
+        if (testing) {                                   /* the test plays at the louder of the two volumes */
+            int lv = g_xb.audio_hlevel > g_xb.audio_glevel ? g_xb.audio_hlevel : g_xb.audio_glevel;
+            l = r = s * lv / 100;
+        } else {
+            l = r = (i < have ? mono[i] : 0) * g_xb.audio_hlevel / 100;   /* haptics: mono, both channels */
+            if (i < ghave) {                             /* game: stereo, averaged down to the pad's rate */
+                int gl = 0, gr = 0;
+                for (int k = 0; k < dec; k++) { gl += game[(i * dec + k) * 2]; gr += game[(i * dec + k) * 2 + 1]; }
+                l += gl / dec * g_xb.audio_glevel / 100;
+                r += gr / dec * g_xb.audio_glevel / 100;
+            }
+        }
+        if (c->hs_ch == 1) l = r = (l + r) / 2;
+        for (int ch = 0; ch < c->hs_ch; ch++) {
+            int v = ch ? r : l;
+            if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
+            buf[n++] = (uint8_t)(v & 0xff);
+            buf[n++] = (uint8_t)((v >> 8) & 0xff);
         }
     }
     return n;
@@ -2112,6 +2164,7 @@ static void *xb_worker(void *arg)
 int xbox_dongle_init(void)
 {
     g_xb.stop = 0;
+    audio_load();
     if (pthread_create(&g_xb.thread, NULL, xb_worker, NULL) != 0) {
         log_line("xbox: worker thread not started");
         return 0;
@@ -2137,8 +2190,11 @@ int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
 int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
 void xbox_dongle_set_audio_mode(int mode) { (void)mode; }
 int xbox_dongle_audio_mode(void) { return 0; }
-void xbox_dongle_set_audio_level(int pct) { (void)pct; }
-int xbox_dongle_audio_level(void) { return 40; }
+void xbox_dongle_set_haptic_level(int pct) { (void)pct; }
+int xbox_dongle_haptic_level(void) { return 40; }
+void xbox_dongle_set_game_level(int pct) { (void)pct; }
+int xbox_dongle_game_level(void) { return 40; }
+void xbox_dongle_audio_save(void) {}
 void xbox_dongle_test_tone(int ms) { (void)ms; }
 int xbox_dongle_headset_detected(void) { return 0; }
 int xbox_dongle_headset_streaming(void) { return 0; }
