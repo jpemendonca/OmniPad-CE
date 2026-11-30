@@ -218,6 +218,8 @@ static int      g_last_grain = -1;           /* last grain index we consumed (-1
 static int      g_seeded = 0;
 static uint32_t g_follow_off = 0;            /* byte offset of the followed buffer (0 = not chosen) */
 static int      g_silent_ticks = 0;
+static float    g_declick = 0.0f;            /* 0..1 fade envelope across silence<->audio edges */
+static float    g_declick_hold = 0.0f;       /* last emitted sample, decayed into underflow (fade-out tail) */
 
 static void hfifo_push(const float *s, uint32_t n)
 {
@@ -280,6 +282,7 @@ int haptics_audio_pull(int16_t *dst, int frames)
         }
     } else {
         int expected = (g_last_grain + 1) % (int)BUF_GRAINS;
+        int appended = 0;
         for (int guard = 0; guard < (int)BUF_GRAINS; guard++) {
             if (memcmp(cur + expected * GRAIN_SAMP, g_prev_grains + expected * GRAIN_SAMP, GRAIN_SAMP * 4) == 0)
                 break;
@@ -287,26 +290,52 @@ int haptics_audio_pull(int16_t *dst, int frames)
             memcpy(g_prev_grains + expected * GRAIN_SAMP, cur + (uint32_t)expected * GRAIN_SAMP, GRAIN_SAMP * 4);
             g_last_grain = expected;
             expected = (g_last_grain + 1) % (int)BUF_GRAINS;
+            appended = 1;
+        }
+        /* Re-sync: the expected slot was stale but a *different* slot got fresh data — e.g. after a
+         * silent gap the mixer resumed at another rotation slot. Jump to the changed slot instead of
+         * waiting (which would splice a soon-overwritten grain). This kills the onset pops. */
+        if (!appended) {
+            for (uint32_t g = 0; g < BUF_GRAINS; g++) {
+                if (memcmp(cur + g * GRAIN_SAMP, g_prev_grains + g * GRAIN_SAMP, GRAIN_SAMP * 4) != 0) {
+                    hfifo_push(cur + g * GRAIN_SAMP, GRAIN_SAMP);
+                    memcpy(g_prev_grains + g * GRAIN_SAMP, cur + g * GRAIN_SAMP, GRAIN_SAMP * 4);
+                    g_last_grain = (int)g;
+                }
+            }
         }
     }
 
     /* Prime with ~2 grains of cushion so the pump never underflows on grain-rate jitter. */
     if (!g_hf_primed && g_hf_n >= 2 * GRAIN_SAMP) g_hf_primed = 1;
 
-    int out = 0;
+    int out = 0, had_real = 0;
     if (g_hf_primed) {
-        for (; out < frames && g_hf_n > 0; out++) {
-            float f = g_hfifo[g_hf_r];
-            g_hf_r = (g_hf_r + 1) % HFIFO_SAMP;
-            g_hf_n--;
-            f = tanhf(f * 8.0f);                 /* soft clip: no harsh distortion on loud hits */
-            dst[out] = (int16_t)(f * 32767.0f);
+        for (; out < frames; out++) {
+            int have = (g_hf_n > 0);
+            float raw;
+            if (have) {
+                raw = tanhf(g_hfifo[g_hf_r] * 8.0f);   /* soft clip: no harsh distortion on loud hits */
+                g_hf_r = (g_hf_r + 1) % HFIFO_SAMP;
+                g_hf_n--;
+                g_declick_hold = raw;                  /* remember, for a smooth fade-out tail */
+                had_real = 1;
+            } else {
+                raw = g_declick_hold;                  /* underflow: hold last value and let it decay */
+                g_declick_hold *= 0.985f;
+            }
+            /* One-pole fade toward 1 while we have data, toward 0 on underflow (~0.3 ms edge). Kills
+             * the click at every silence<->audio boundary; in steady state it rides at ~1.0 (no-op). */
+            float target = have ? 1.0f : 0.0f;
+            g_declick += (target - g_declick) * 0.06f;
+            dst[out] = (int16_t)(raw * g_declick * 32767.0f);
+            if (!have && g_declick < 0.002f) { out++; break; }   /* faded fully out: stop, pad rest */
         }
         if (g_hf_n == 0) g_hf_primed = 0;        /* ran dry: re-prime before resuming */
     }
     for (int i = out; i < frames; i++) dst[i] = 0;   /* pad underflow / pre-prime with silence */
 
-    g_silent_ticks = (out == 0) ? g_silent_ticks + 1 : 0;
+    g_silent_ticks = had_real ? 0 : g_silent_ticks + 1;
     return frames;
 }
 
