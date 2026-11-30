@@ -448,7 +448,7 @@ static void handle_client(int cfd)
          * e.g. POST /api/padaudio?tone=1 . Plug a headset/transducer into the pad first. */
         char *pm = strstr(req, "mode="), *ptst = strstr(req, "test=");
         if (pm) xbox_dongle_set_audio_mode(atoi(pm + 5));
-        if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 3000 : 0);   /* test=1 => 3 s tone */
+        if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 9000 : 0);   /* test=1 => ~9 s melody */
         char ok[160];
         snprintf(ok, sizeof(ok), "{\"mode\":%d,\"jack\":%d,\"streaming\":%d}",
                  xbox_dongle_audio_mode(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());

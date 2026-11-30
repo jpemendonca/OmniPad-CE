@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <math.h>
 
 #ifdef __PROSPERO__
@@ -195,9 +196,13 @@ int haptics_audio_pull(int16_t *dst, int frames)
     if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + rd), fb, need) != 0) { g_found = 0; return 0; }
     rd += need;
 
+    /* The haptic waveform sits well below full scale; lift it so it is actually felt/heard on the
+     * jack, then hard-clip. 8x suits GTA-ish haptics; tune by feel later. */
+    const float gain = 8.0f;
     for (int i = 0; i < frames; i++) {
         float f = fb[i];
         if (f != f) f = 0.0f;               /* NaN guard */
+        f *= gain;
         if (f > 1.0f) f = 1.0f; else if (f < -1.0f) f = -1.0f;
         dst[i] = (int16_t)(f * 32767.0f);
     }

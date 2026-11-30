@@ -356,7 +356,8 @@ static struct {
     uint8_t         test_level[2];
     long            test_until;
     volatile int    audio_mode;     /* jack audio source: 0 off, 1 haptics, 2 game, 3 both */
-    volatile long   tone_until;     /* a 440 Hz test tone plays out the jack while now_ms() < this */
+    volatile long   tone_until;     /* the test melody plays out the jack while now_ms() < this */
+    volatile long   tone_start;     /* when the test melody began (for note timing) */
     volatile int    hs_detected;    /* a headset client was seen on some pad (for the dashboard) */
     volatile int    hs_streaming;   /* at least one headset reached the streaming state */
     volatile int    auth_fails;     /* consecutive auth failures; stop trying after a few (safety) */
@@ -1155,12 +1156,13 @@ void xbox_dongle_set_audio_mode(int mode)
     log_line("xbox: jack audio mode = %s", names[mode]);
 }
 int xbox_dongle_audio_mode(void) { return g_xb.audio_mode; }
-void xbox_dongle_test_tone(int ms)              /* play the test tone out the jack for `ms` */
+void xbox_dongle_test_tone(int ms)              /* play the test melody out the jack for `ms` */
 {
-    if (ms < 0) ms = 0; if (ms > 10000) ms = 10000;
-    g_xb.tone_until = now_ms() + ms;
+    if (ms < 0) ms = 0; if (ms > 20000) ms = 20000;
+    g_xb.tone_start = now_ms();
+    g_xb.tone_until = g_xb.tone_start + ms;
     g_xb.auth_fails = 0;
-    log_line("xbox: jack audio test tone for %d ms", ms);
+    log_line("xbox: jack audio test melody for %d ms", ms);
 }
 int xbox_dongle_headset_detected(void) { return g_xb.hs_detected; }
 int xbox_dongle_headset_streaming(void) { return g_xb.hs_streaming; }
@@ -1240,11 +1242,23 @@ static int hs_build_audio(uint8_t *buf, xb_client_t *c)
         have = haptics_audio_pull(mono, frames);         /* live haptic PCM (48 kHz mono) */
 
     static const double TWO_PI = 6.28318530717958647692;
-    double step = TWO_PI * 440.0 / (double)c->hs_rate;
+    /* Test signal: a short recognizable melody (C-major scale up then down) with a couple of
+     * harmonics so it sounds like an instrument, not a flat tone — exercises note transitions,
+     * transients and pitch far better than a single sine. */
+    static const double melody[] = {
+        261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25,
+        493.88, 440.00, 392.00, 349.23, 329.63, 293.66, 261.63, 0.0 };
+    long el = now_ms() - g_xb.tone_start;
+    int note = (int)(el / 280) % 16;                     /* 280 ms per note */
+    double freq = melody[note];
+    double step = TWO_PI * freq / (double)c->hs_rate;
     for (int i = 0; i < frames; i++) {
         int16_t s;
         if (testing) {
-            s = (int16_t)(sin(c->hs_phase) * 9000.0);
+            double v = (freq > 0.0)
+                     ? (sin(c->hs_phase) * 0.55 + sin(c->hs_phase * 2.0) * 0.28 + sin(c->hs_phase * 3.0) * 0.13)
+                     : 0.0;                               /* the 0 Hz slot is a rest */
+            s = (int16_t)(v * 10000.0);
             c->hs_phase += step; if (c->hs_phase > TWO_PI) c->hs_phase -= TWO_PI;
         } else {
             s = i < have ? mono[i] : 0;                  /* silence if the source has no data yet */
@@ -1334,14 +1348,15 @@ static void hs_tick(xb_dev_t *d, int wcid, xb_client_t *c, long now)
         break;
     case HS_STREAM: {
         if (c->hs_frame <= 0 || c->hs_frame > 1536) break;
-        int sent = 0;
-        while (now >= c->hs_pump_at && sent < 4) {       /* catch up a little if we fell behind */
+        /* Like xone's hrtimer: send EXACTLY ONE buffer per 8 ms deadline, never a burst (bursts
+         * overrun then starve the controller's buffer -> stutter/static). */
+        if (now >= c->hs_pump_at) {
             uint8_t pkt[6 + 1536];
             int n = hs_build_audio(pkt, c);
-            if (send_gip_q(d, wcid, pkt, n, XB_Q_AUDIO) != 0) break;
-            c->hs_pump_at += GIP_AUDIO_MS; sent++;
+            send_gip_q(d, wcid, pkt, n, XB_Q_AUDIO);
+            c->hs_pump_at += GIP_AUDIO_MS;
+            if (now - c->hs_pump_at > 24) c->hs_pump_at = now + GIP_AUDIO_MS;  /* resync, don't catch up in a burst */
         }
-        if (now - c->hs_pump_at > 200) c->hs_pump_at = now;  /* far behind: resync */
         break;
     }
     default: break;
@@ -1995,7 +2010,18 @@ static void run(xb_dev_t *d)
     set_led(d, LED_OFF);
     long stats_at = now_ms(), rumble_at = 0, haptics_at = 0;
     while (!g_xb.stop && !d->gone) {
-        if (pump(d, 10) < 0) break;
+        /* When streaming audio, wake right at the next 8 ms audio deadline so frames go out on a
+         * steady cadence (one per deadline), instead of blocking a full 10 ms and sending in bursts. */
+        int to = 10;
+        if (g_xb.hs_streaming) {
+            long nowp = now_ms(), soonest = nowp + 10;
+            for (int i = 0; i < XB_MAX_CLIENTS; i++)
+                if (d->clients[i].used && d->clients[i].hs_state == HS_STREAM && d->clients[i].hs_pump_at < soonest)
+                    soonest = d->clients[i].hs_pump_at;
+            to = (int)(soonest - nowp);
+            if (to < 1) to = 1; else if (to > 10) to = 10;
+        }
+        if (pump(d, to) < 0) break;
         while (d->rxq_count && !d->gone) {
             xb_pkt_t *p = &d->rxq[d->rxq_head];
             d->rxq_head = (d->rxq_head + 1) % XB_RXQ_LEN;
