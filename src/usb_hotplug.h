@@ -15,6 +15,10 @@ int usb_hotplug_slot_ids(int slot, uint16_t *vid, uint16_t *pid);
 /* How long the slot's USB pad may stay silent before its virtual pad is released; 0 = never */
 long usb_hotplug_idle_release_ms(int slot);
 
+/* Arm or disarm the jack-audio probe: the next Xbox pad plugged in on a cable has its audio
+ * endpoints tried, and the result goes to the log. */
+void usb_hotplug_set_audio_probe(int on);
+
 /* How many connected USB pads take rumble */
 int usb_hotplug_rumble_pads(void);
 

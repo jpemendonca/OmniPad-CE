@@ -136,6 +136,126 @@ static void find_usb_endpoints(int fd, int gip, uint8_t *in_addr, uint8_t *out_a
     if (*out_addr == 0 && out_cnt > 0) *out_addr = outs[0];
 }
 
+/* Probe, asked for on the dashboard API: can a payload reach the audio endpoints of an Xbox pad on a
+ * cable? xone uses interface 1, alternate setting 1, and sends 8 isochronous packets per transfer,
+ * each one GIP audio packet of 1 ms. Nothing here plays sound: it only logs what the console says. */
+static volatile int g_audio_probe;
+#define AUDIO_PROBE_INDEX  2
+#define AUDIO_PROBE_FRAMES 8
+#define AUDIO_PROBE_PKT    197     /* GIP header (5) + 1 ms of 48 kHz stereo S16 (192) */
+
+static void audio_probe_before_fs(int fd, uint8_t *iso_out, uint8_t *iso_in)
+{
+    struct usb_gen_descriptor desc;
+    uint8_t raw[512];
+    memset(&desc, 0, sizeof(desc));
+    memset(raw, 0, sizeof(raw));
+    desc.ugd_data = raw;
+    desc.ugd_maxlen = sizeof(raw);
+    if (ioctl(fd, USB_GET_FULL_DESC, &desc) != 0) {
+        log_line("usb_hotplug: audio probe: no descriptor (%s)", strerror(errno));
+        return;
+    }
+    int len = desc.ugd_actlen;
+    if (len <= 0 || len > (int)sizeof(raw)) len = (int)sizeof(raw);
+    int iface = -1, alt = -1;
+    for (int off = 0; off + 2 <= len; ) {
+        int entry = raw[off];
+        if (entry < 2 || off + entry > len) break;
+        if (raw[off + 1] == 0x04 && entry >= 9) {
+            iface = raw[off + 2];
+            alt = raw[off + 3];
+            log_line("usb_hotplug: audio probe: interface %d alt %d, %d endpoints, class %02x/%02x/%02x",
+                     iface, alt, raw[off + 4], raw[off + 5], raw[off + 6], raw[off + 7]);
+        } else if (raw[off + 1] == 0x05 && entry >= 7) {
+            uint8_t addr = raw[off + 2], attr = raw[off + 3];
+            int maxp = raw[off + 4] | raw[off + 5] << 8;
+            log_line("usb_hotplug: audio probe:   endpoint 0x%02x attr 0x%02x maxp %d interval %d",
+                     addr, attr, maxp, raw[off + 6]);
+            if ((attr & 0x03) == 0x01 && iface == 1 && alt == 1) {
+                if (addr & 0x80) *iso_in = addr; else *iso_out = addr;
+            }
+        }
+        off += entry;
+    }
+    int one = 1;
+    int claimed = ioctl(fd, USB_CLAIM_INTERFACE, &one);
+    log_line("usb_hotplug: audio probe: claim interface 1 -> %d (%s)", claimed, claimed ? strerror(errno) : "ok");
+    struct usb_alt_interface ai;
+    memset(&ai, 0, sizeof(ai));
+    ai.uai_interface_index = 1;
+    ai.uai_alt_index = 1;
+    int set = ioctl(fd, USB_SET_ALTINTERFACE, &ai);
+    log_line("usb_hotplug: audio probe: set interface 1 alt 1 -> %d (%s), isoc OUT 0x%02x IN 0x%02x",
+             set, set ? strerror(errno) : "ok", *iso_out, *iso_in);
+}
+
+static void audio_probe_after_fs(usb_slot_device_t *sdev, uint8_t iso_out)
+{
+    static uint8_t buf[AUDIO_PROBE_FRAMES * AUDIO_PROBE_PKT];
+    static uint32_t lens[AUDIO_PROBE_FRAMES];
+    static void *frame;
+    if (!iso_out) { log_line("usb_hotplug: audio probe: no isochronous OUT endpoint to open"); return; }
+
+    struct usb_fs_open op;
+    memset(&op, 0, sizeof(op));
+    op.max_bufsize = sizeof(buf);
+    op.max_frames = AUDIO_PROBE_FRAMES;
+    op.ep_index = AUDIO_PROBE_INDEX;
+    op.ep_no = iso_out;
+    if (ioctl(sdev->fd, USB_FS_OPEN, &op) != 0) {
+        log_line("usb_hotplug: audio probe: open isoc OUT 0x%02x failed (%s)", iso_out, strerror(errno));
+        return;
+    }
+    log_line("usb_hotplug: audio probe: opened isoc OUT 0x%02x, max packet %d, max frames %u, bufsize %u",
+             iso_out, op.max_packet_length, op.max_frames, op.max_bufsize);
+
+    memset(buf, 0, sizeof(buf));
+    for (int i = 0; i < AUDIO_PROBE_FRAMES; i++) {   /* silent GIP audio packets for client 1 */
+        uint8_t *p = buf + i * AUDIO_PROBE_PKT;
+        p[0] = 0x60; p[1] = 0x21; p[2] = (uint8_t)(i + 1); p[3] = 0xc0; p[4] = 0x01;
+        lens[i] = AUDIO_PROBE_PKT;
+    }
+    frame = buf;
+    struct usb_fs_endpoint *ep = &sdev->endpoints[AUDIO_PROBE_INDEX];
+    ep->ppBuffer = &frame;
+    ep->pLength = lens;
+    ep->nFrames = AUDIO_PROBE_FRAMES;
+    ep->flags = 0;
+    ep->timeout = 200;
+
+    struct usb_fs_start start;
+    memset(&start, 0, sizeof(start));
+    start.ep_index = AUDIO_PROBE_INDEX;
+    long t0 = now_ms();
+    if (ioctl(sdev->fd, USB_FS_START, &start) != 0) {
+        log_line("usb_hotplug: audio probe: start failed (%s)", strerror(errno));
+    } else {
+        int done = 0;
+        for (int spin = 0; spin < 100 && !done; spin++) {
+            struct usb_fs_complete complete;
+            memset(&complete, 0, sizeof(complete));
+            if (ioctl(sdev->fd, USB_FS_COMPLETE, &complete) == 0) done = 1;
+            else if (errno != EBUSY) { log_line("usb_hotplug: audio probe: complete failed (%s)", strerror(errno)); break; }
+            else usleep(4000);
+        }
+        log_line("usb_hotplug: audio probe: transfer %s after %ld ms, status %d, %u of %u frames, first lengths %u %u, isoc time %u",
+                 done ? "completed" : "did not complete", now_ms() - t0, ep->status, ep->aFrames, ep->nFrames,
+                 lens[0], lens[1], ep->isoc_time_complete);
+    }
+    struct usb_fs_close cl;
+    memset(&cl, 0, sizeof(cl));
+    cl.ep_index = AUDIO_PROBE_INDEX;
+    int closed = ioctl(sdev->fd, USB_FS_CLOSE, &cl);
+    log_line("usb_hotplug: audio probe: closed -> %d", closed);
+}
+
+void usb_hotplug_set_audio_probe(int on)
+{
+    g_audio_probe = on ? 1 : 0;
+    log_line("usb_hotplug: audio probe %s: it runs when an Xbox pad is next plugged in on a cable", on ? "armed" : "off");
+}
+
 static int usb_fs_setup_device(usb_slot_device_t *sdev)
 {
     int iface = 0;
@@ -149,6 +269,9 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
 
     uint8_t in_addr = 0, out_addr = 0;
     int gip = (sdev->drv->flags & PADDRV_GIP) != 0;
+    int probe = gip && g_audio_probe;
+    uint8_t iso_out = 0, iso_in = 0;
+    if (probe) audio_probe_before_fs(sdev->fd, &iso_out, &iso_in);
     find_usb_endpoints(sdev->fd, gip, &in_addr, &out_addr);
 
     if (in_addr == 0) {
@@ -162,7 +285,7 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
     memset(sdev->endpoints, 0, sizeof(sdev->endpoints));
     memset(&init, 0, sizeof(init));
     init.pEndpoints = sdev->endpoints;
-    init.ep_index_max = 2;
+    init.ep_index_max = probe ? 3 : 2;
 
     if (ioctl(sdev->fd, USB_FS_INIT, &init) != 0) {
         if (errno != ENOTTY && errno != ENXIO && errno != EIO && errno != EBADF) {
@@ -228,6 +351,7 @@ static int usb_fs_setup_device(usb_slot_device_t *sdev)
     sdev->use_fs = 1;
     log_line("usb_hotplug: %s claimed via USB_FS (IN=0x%02x, OUT=0x%02x)",
              sdev->name, in_addr, out_addr);
+    if (probe) audio_probe_after_fs(sdev, iso_out);
     return 1;
 }
 
@@ -435,6 +559,7 @@ int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms)
     return (dev->drv->flags & PADDRV_GIP) ? PAD_RUMBLE_TRIGGERS : PAD_RUMBLE_MOTORS;
 }
 #else
+void usb_hotplug_set_audio_probe(int on) { (void)on; }
 int usb_hotplug_rumble_pads(void) { return 0; }
 int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms) { (void)slot; (void)levels; (void)ms; return PAD_RUMBLE_NONE; }
 #endif
