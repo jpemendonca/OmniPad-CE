@@ -182,6 +182,28 @@ void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
     if (decay_pct)  *decay_pct  = (int)(g_decay * 100.0f + 0.5f);
 }
 
+int haptics_audio_pull(int16_t *dst, int frames)
+{
+    if (!g_found && !haptics_init()) return 0;
+    if (frames <= 0) return 0;
+    if (frames > 1024) frames = 1024;
+
+    static uint32_t rd = 0;                 /* free-running read offset in bytes */
+    static float fb[1024];
+    uint32_t need = (uint32_t)frames * 4;   /* float32 */
+    if (rd + need > AUD_LIVE_LEN) rd = 0;    /* keep each read contiguous */
+    if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + rd), fb, need) != 0) { g_found = 0; return 0; }
+    rd += need;
+
+    for (int i = 0; i < frames; i++) {
+        float f = fb[i];
+        if (f != f) f = 0.0f;               /* NaN guard */
+        if (f > 1.0f) f = 1.0f; else if (f < -1.0f) f = -1.0f;
+        dst[i] = (int16_t)(f * 32767.0f);
+    }
+    return frames;
+}
+
 #else  /* host build: no PS5 memory to read */
 
 int haptics_init(void) { return 0; }
@@ -195,5 +217,6 @@ void haptics_set_params(int gain, int gate_milli, int mode, int decay_pct)
 { (void)gain; (void)gate_milli; (void)mode; (void)decay_pct; }
 void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
 { if (gain) *gain = 0; if (gate_milli) *gate_milli = 0; if (mode) *mode = 0; if (decay_pct) *decay_pct = 0; }
+int haptics_audio_pull(int16_t *dst, int frames) { (void)dst; (void)frames; return 0; }
 
 #endif

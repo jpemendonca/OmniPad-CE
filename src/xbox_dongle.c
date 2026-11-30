@@ -5,6 +5,8 @@
 #include "pad_types.h"
 #include "log.h"
 #include "haptics.h"
+#include "gip_crypto.h"
+#include "p256-m.h"
 #include "rest.h"
 #include "ui_text.h"
 #include "util.h"
@@ -207,7 +209,7 @@ enum { CLIENT_PAIR_REQ = 0x01, CLIENT_PAIR_RESP = 0x02, CLIENT_ENABLE_ENCRYPTION
 
 /* GIP */
 enum { GIP_ACK = 0x01, GIP_ANNOUNCE = 0x02, GIP_STATUS = 0x03, GIP_IDENTIFY = 0x04, GIP_POWER = 0x05,
-       GIP_GUIDE = 0x07, GIP_AUDIO_CTRL = 0x08, GIP_RUMBLE = 0x09, GIP_LED = 0x0a,
+       GIP_AUTHENTICATE = 0x06, GIP_GUIDE = 0x07, GIP_AUDIO_CTRL = 0x08, GIP_RUMBLE = 0x09, GIP_LED = 0x0a,
        GIP_INPUT = 0x20, GIP_AUDIO_SAMPLES = 0x60 };
 #define GIP_OPT_ACK_REQ     0x10
 #define GIP_OPT_INTERNAL    0x20
@@ -280,6 +282,28 @@ typedef struct {
     uint8_t     hs_in, hs_out;  /* negotiated audio format bytes */
     int         hs_rate, hs_ch, hs_frame; /* derived from hs_out: rate, channels, bytes/8ms */
     double      hs_phase;       /* tone-generator phase */
+    /* Controller authentication (xone-style, v2 ECDH P-256). */
+    uint8_t     auth_active;    /* a handshake is in progress */
+    uint8_t     auth_done;      /* handshake completed (COMPLETE sent) */
+    uint8_t     auth_tried;     /* a handshake was already attempted this connection (no spinning) */
+    uint8_t     auth_last;      /* last handshake command we sent */
+    uint8_t     auth_do_ecdh;   /* deferred: compute ECDH + send HOST_PUBKEY after transcript update */
+    uint8_t     auth_do_complete; /* deferred: send CONTROL/COMPLETE after transcript update */
+    sha256_ctx  auth_ts;        /* running handshake transcript (SHA-256) */
+    uint8_t     auth_rh[32];    /* random_host */
+    uint8_t     auth_rc[32];    /* random_client */
+    uint8_t     auth_priv[32];  /* our ephemeral P-256 private key */
+    uint8_t     auth_cpub[64];  /* controller's P-256 public key (raw X||Y, big-endian) */
+    uint8_t     auth_master[48];/* master secret */
+    /* GIP receive-side chunk reassembly (large auth packets arrive chunked). */
+    uint8_t     chunk_on;       /* a chunked transfer is in progress */
+    uint8_t     chunk_cmd;      /* its GIP command */
+    uint32_t    chunk_total;    /* expected total length */
+    uint8_t     chunk_buf[1024];
+    /* Outgoing (host->controller) chunking for auth payloads > 58 bytes. */
+    uint8_t     tx_active;      /* a chunked send is awaiting acks */
+    uint32_t    tx_total;       /* payload length being sent */
+    uint8_t     tx_buf[120];    /* the payload */
 } xb_client_t;
 
 typedef struct {
@@ -331,10 +355,18 @@ static struct {
     int             test_slot;      /* dashboard rumble test: virtual slot, levels 0-100, end time */
     uint8_t         test_level[2];
     long            test_until;
-    volatile int    tone;           /* headset-audio test tone: play a 440 Hz tone out the 3.5mm jack */
+    volatile int    audio_mode;     /* jack audio source: 0 off, 1 haptics, 2 game, 3 both */
+    volatile long   tone_until;     /* a 440 Hz test tone plays out the jack while now_ms() < this */
     volatile int    hs_detected;    /* a headset client was seen on some pad (for the dashboard) */
     volatile int    hs_streaming;   /* at least one headset reached the streaming state */
+    volatile int    auth_fails;     /* consecutive auth failures; stop trying after a few (safety) */
 } g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1 };
+
+enum { AUDIO_OFF = 0, AUDIO_HAPTICS = 1, AUDIO_GAME = 2, AUDIO_BOTH = 3 };
+
+/* The jack-audio feature (and thus the auth it needs) is active while a source mode is selected or a
+ * test tone is playing. */
+static int audio_enabled(void) { return g_xb.audio_mode != AUDIO_OFF || now_ms() < g_xb.tone_until; }
 
 static xb_dev_t g_dev;
 static uint8_t  s_fw[XB_FW_MAX];
@@ -958,6 +990,7 @@ static void drop_client(xb_dev_t *d, int wcid, const char *why)
     xb_client_t *c = &d->clients[wcid - 1];
     if (!c->used) return;
     log_line("xbox: pad %d left (%s)", wcid, why);
+    if (c->auth_active && !c->auth_done && g_xb.auth_fails < 100) g_xb.auth_fails++;  /* dropped mid-auth */
     if (c->vslot >= 0) vpad_remove(c->vslot);
     memset(c, 0, sizeof(*c));
     c->vslot = -1;
@@ -1112,13 +1145,23 @@ int xbox_dongle_test_rumble(int vslot, int large, int small, int ms)
     return found;
 }
 
-void xbox_dongle_set_tone(int on)
+void xbox_dongle_set_audio_mode(int mode)
 {
-    g_xb.tone = on ? 1 : 0;
-    if (!on) g_xb.hs_streaming = 0;
-    log_line("xbox: headset audio test tone %s", on ? "ON" : "off");
+    if (mode < 0 || mode > AUDIO_BOTH) mode = AUDIO_OFF;
+    g_xb.audio_mode = mode;
+    g_xb.auth_fails = 0;                         /* let auth retry when the feature is (re)enabled */
+    if (mode == AUDIO_OFF) g_xb.hs_streaming = 0;
+    static const char *names[] = { "off", "haptics", "game audio", "haptics + game" };
+    log_line("xbox: jack audio mode = %s", names[mode]);
 }
-int xbox_dongle_tone(void) { return g_xb.tone; }
+int xbox_dongle_audio_mode(void) { return g_xb.audio_mode; }
+void xbox_dongle_test_tone(int ms)              /* play the test tone out the jack for `ms` */
+{
+    if (ms < 0) ms = 0; if (ms > 10000) ms = 10000;
+    g_xb.tone_until = now_ms() + ms;
+    g_xb.auth_fails = 0;
+    log_line("xbox: jack audio test tone for %d ms", ms);
+}
 int xbox_dongle_headset_detected(void) { return g_xb.hs_detected; }
 int xbox_dongle_headset_streaming(void) { return g_xb.hs_streaming; }
 
@@ -1175,7 +1218,9 @@ static void hs_send_unmute(xb_dev_t *d, int wcid, xb_client_t *c)
     send_gip(d, wcid, p, sizeof(p));
 }
 
-/* Build one audio-samples packet: GIP header (varint length, padded to even) + 440 Hz S16LE PCM. */
+/* Build one audio-samples packet: GIP header (varint length, padded to even) + S16LE PCM. The PCM
+ * is a 440 Hz test tone while the test button is held, otherwise the selected source (haptics now;
+ * game audio later). */
 static int hs_build_audio(uint8_t *buf, xb_client_t *c)
 {
     int n = 0;
@@ -1186,13 +1231,25 @@ static int hs_build_audio(uint8_t *buf, xb_client_t *c)
     uint32_t v = (uint32_t)c->hs_frame;                  /* varint(packet_length) */
     for (;;) { buf[n] = (uint8_t)(v & 0x7f); if (v > 0x7f) buf[n] |= 0x80; v >>= 7; n++; if (!v) break; }
     if (n % 2) { buf[n - 1] |= 0x80; buf[n++] = 0; }     /* header length must be even */
-    static const double TWO_PI = 6.28318530717958647692;
+
     int frames = c->hs_frame / (2 * c->hs_ch);
+    int16_t mono[1024];
+    int have = 0;
+    int testing = now_ms() < g_xb.tone_until;
+    if (!testing && (g_xb.audio_mode == AUDIO_HAPTICS || g_xb.audio_mode == AUDIO_BOTH))
+        have = haptics_audio_pull(mono, frames);         /* live haptic PCM (48 kHz mono) */
+
+    static const double TWO_PI = 6.28318530717958647692;
     double step = TWO_PI * 440.0 / (double)c->hs_rate;
     for (int i = 0; i < frames; i++) {
-        int16_t s = (int16_t)(sin(c->hs_phase) * 9000.0);
-        c->hs_phase += step; if (c->hs_phase > TWO_PI) c->hs_phase -= TWO_PI;
-        for (int ch = 0; ch < c->hs_ch; ch++) {
+        int16_t s;
+        if (testing) {
+            s = (int16_t)(sin(c->hs_phase) * 9000.0);
+            c->hs_phase += step; if (c->hs_phase > TWO_PI) c->hs_phase -= TWO_PI;
+        } else {
+            s = i < have ? mono[i] : 0;                  /* silence if the source has no data yet */
+        }
+        for (int ch = 0; ch < c->hs_ch; ch++) {          /* same sample on both channels (mono source) */
             buf[n++] = (uint8_t)(s & 0xff);
             buf[n++] = (uint8_t)((s >> 8) & 0xff);
         }
@@ -1225,7 +1282,7 @@ static void hs_handle_gip(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *
                 hs_set_format(c, pl[off + 2]);
                 log_line("xbox: pad %d headset formats=%u in=%02x out=%02x (%d Hz, %d ch)",
                          wcid, count, c->hs_in, c->hs_out, c->hs_rate, c->hs_ch);
-                if (g_xb.tone && c->hs_state <= HS_IDENTIFY) {
+                if (audio_enabled() && c->hs_state <= HS_IDENTIFY) {
                     hs_send_format(d, wcid, c); c->hs_state = HS_FORMAT; c->hs_at = now_ms();
                 }
             }
@@ -1248,7 +1305,7 @@ static void hs_handle_gip(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *
 /* Advance the handshake on timers and, once streaming, feed the 8 ms audio pump. */
 static void hs_tick(xb_dev_t *d, int wcid, xb_client_t *c, long now)
 {
-    if (!g_xb.tone) { if (c->hs_state != HS_NONE) c->hs_state = HS_NONE; return; }
+    if (!audio_enabled()) { if (c->hs_state != HS_NONE) c->hs_state = HS_NONE; return; }
     if (!c->hs_id) return;
 
     switch (c->hs_state) {
@@ -1291,6 +1348,283 @@ static void hs_tick(xb_dev_t *d, int wcid, xb_client_t *c, long now)
     }
 }
 
+/* ------------------------------------------------------------------ *
+ * Controller authentication (ported from xone auth/auth.c).
+ * A TLS-1.2-style handshake where the controller holds the secret key and we are the relay: our
+ * side needs no Microsoft secret, only public crypto (SHA-256/HMAC/PRF + ephemeral ECDH P-256).
+ * MS controllers run in a reduced mode until this completes (ours dropped the link without it), so
+ * it is almost certainly what gates headset audio. We implement the v2 (ECDH) path; the controller
+ * upgrades to it from the v1 start. All multi-byte lengths are big-endian; P-256 keys/secret are
+ * raw big-endian, matching the Linux ecdh xone used (so no byte-swapping).
+ * ------------------------------------------------------------------ */
+enum {
+    GA_HOST_HELLO_V1 = 0x01, GA_CLIENT_HELLO_V1 = 0x02,
+    GA2_HOST_HELLO = 0x21, GA2_CLIENT_HELLO = 0x22, GA2_CLIENT_CERT = 0x23,
+    GA2_CLIENT_PUBKEY = 0x24, GA2_HOST_PUBKEY = 0x25, GA2_HOST_FINISH = 0x26, GA2_CLIENT_FINISH = 0x27,
+};
+static void auth_fail(xb_client_t *c, const char *why);
+
+#define GIP_PKT_MAX 58          /* max GIP packet_length before chunking is required */
+
+static int varlen(uint32_t v) { int n = 1; while (v > 0x7f) { v >>= 7; n++; } return n; }
+
+/* Encode a GIP header (command, options, sequence, packet_length varint, optional chunk_offset
+ * varint), padding the whole header to an even length. Returns the header length. */
+static int gip_enc_hdr(uint8_t *b, uint8_t cmd, uint8_t opt, uint8_t seq, uint32_t plen, uint32_t choff)
+{
+    int n = 0;
+    b[n++] = cmd; b[n++] = opt; b[n++] = seq;
+    uint32_t v = plen;
+    for (;;) { b[n] = (uint8_t)(v & 0x7f); if (v > 0x7f) b[n] |= 0x80; v >>= 7; n++; if (!v) break; }
+    int actual = n + ((opt & 0x80) ? varlen(choff) : 0);
+    if (actual & 1) { b[n - 1] |= 0x80; b[n++] = 0; }   /* pad to even */
+    if (opt & 0x80) { v = choff; for (;;) { b[n] = (uint8_t)(v & 0x7f); if (v > 0x7f) b[n] |= 0x80; v >>= 7; n++; if (!v) break; } }
+    return n;
+}
+
+/* Send a single auth GIP chunk/packet: header + optional payload. */
+static void auth_tx_raw(xb_dev_t *d, int wcid, xb_client_t *c, uint8_t opt, uint32_t plen, uint32_t choff, const uint8_t *data)
+{
+    uint8_t p[12 + GIP_PKT_MAX];
+    int n = gip_enc_hdr(p, GIP_AUTHENTICATE, (uint8_t)(GIP_OPT_INTERNAL | opt), next_seq(c), plen, choff);
+    if (plen) memcpy(p + n, data, plen);
+    send_gip(d, wcid, p, n + (int)plen);
+}
+
+/* Wrap an auth payload in GIP 0x06 packet(s). <=58 bytes goes whole; larger payloads are chunked
+ * (first chunk now, the rest driven by the controller's acks in auth_tx_on_ack). */
+static void auth_gip_send(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *payload, int plen, int ack)
+{
+    if (plen <= GIP_PKT_MAX) {
+        auth_tx_raw(d, wcid, c, (uint8_t)(ack ? GIP_OPT_ACK_REQ : 0), (uint32_t)plen, 0, payload);
+        return;
+    }
+    if (plen > (int)sizeof(c->tx_buf)) return;
+    memcpy(c->tx_buf, payload, (size_t)plen);
+    c->tx_total = (uint32_t)plen; c->tx_active = 1;
+    /* first chunk: CHUNK_START | CHUNK | ACK, chunk_offset carries the total length */
+    auth_tx_raw(d, wcid, c, 0x40 | 0x80 | GIP_OPT_ACK_REQ, GIP_PKT_MAX, (uint32_t)plen, c->tx_buf);
+}
+
+/* The controller acked one of our chunks: send the remaining chunks, then the empty completion. */
+static void auth_tx_on_ack(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *g, int len)
+{
+    if (!c->tx_active || len < 4 + 5) return;
+    const uint8_t *pl = g + 4;                  /* ack payload: unknown,command,options,length(le16),... */
+    if (pl[1] != GIP_AUTHENTICATE) return;      /* an ack for some other command */
+    unsigned acklen = (unsigned)pl[3] | ((unsigned)pl[4] << 8);
+    if (acklen < c->tx_total) {                 /* send the rest */
+        uint32_t o = GIP_PKT_MAX;
+        while (o < c->tx_total) {
+            uint32_t m = c->tx_total - o; if (m > GIP_PKT_MAX) m = GIP_PKT_MAX;
+            int last = (o + m >= c->tx_total);
+            auth_tx_raw(d, wcid, c, (uint8_t)(0x80 | (last ? GIP_OPT_ACK_REQ : 0)), m, o, c->tx_buf + o);
+            o += m;
+        }
+    } else {                                    /* all received: empty completion chunk */
+        auth_tx_raw(d, wcid, c, 0x80, 0, c->tx_total, NULL);
+        c->tx_active = 0;
+    }
+}
+
+/* Fill the auth headers of a data packet (handshake[6] + data[4] + payload + trailer[8]), hash the
+ * data portion into the transcript, and send it (acknowledged). `len` is the whole struct length. */
+static void auth_send(xb_dev_t *d, int wcid, xb_client_t *c, uint8_t cmd, uint8_t *pkt, int len)
+{
+    int data_len = len - 6 - 8;                 /* exclude handshake header and trailer */
+    pkt[0] = 0x00; pkt[1] = 0x41; pkt[2] = 0x00; pkt[3] = cmd;   /* ACKNOWLEDGE|FROM_HOST */
+    pkt[4] = (uint8_t)(data_len >> 8); pkt[5] = (uint8_t)data_len;
+    pkt[6] = cmd; pkt[7] = (uint8_t)(cmd >= GA2_HOST_HELLO ? 0x02 : 0x01);
+    pkt[8] = (uint8_t)((data_len - 4) >> 8); pkt[9] = (uint8_t)(data_len - 4);
+    c->auth_last = cmd;
+    sha256_update(&c->auth_ts, pkt + 6, (size_t)data_len);
+    auth_gip_send(d, wcid, c, pkt, len, 1);
+}
+
+/* Ask the controller to send a data packet of command `cmd` (expected payload `expect` bytes). */
+static void auth_request(xb_dev_t *d, int wcid, xb_client_t *c, uint8_t cmd, int expect)
+{
+    uint8_t pkt[14];
+    memset(pkt, 0, sizeof(pkt));
+    int data_len = expect + 4;                  /* + data header */
+    pkt[0] = 0x00; pkt[1] = 0x42; pkt[2] = 0x00; pkt[3] = cmd;   /* REQUEST|FROM_HOST */
+    pkt[4] = (uint8_t)(data_len >> 8); pkt[5] = (uint8_t)data_len;
+    auth_gip_send(d, wcid, c, pkt, 14, 1);
+}
+
+static void auth2_send_hello(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t pkt[54];                            /* header10 + random32 + unknown4 + trailer8 */
+    memset(pkt, 0, sizeof(pkt));
+    p256_generate_random(c->auth_rh, 32);
+    memcpy(pkt + 10, c->auth_rh, 32);
+    auth_send(d, wcid, c, GA2_HOST_HELLO, pkt, 54);
+}
+
+/* Start: init transcript, send a v1 HOST_HELLO; the controller upgrades us to v2. */
+static void auth_start(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    sha256_init(&c->auth_ts);
+    c->auth_active = 1; c->auth_done = 0; c->auth_tried = 1;
+    c->auth_do_ecdh = 0; c->auth_do_complete = 0;
+    p256_generate_random(c->auth_rh, 32);
+    uint8_t pkt[58];                            /* header10 + random32 + unknown4 + unknown4 + trailer8 */
+    memset(pkt, 0, sizeof(pkt));
+    memcpy(pkt + 10, c->auth_rh, 32);
+    auth_send(d, wcid, c, GA_HOST_HELLO_V1, pkt, 58);
+    log_line("xbox: pad %d auth handshake started", wcid);
+}
+
+/* ECDH: our ephemeral keypair, shared secret = SHA-256(ECDH X), master = PRF(secret,"Master
+ * Secret", rh||rc); then send HOST_PUBKEY. Called after the transcript has the client pubkey. */
+static void auth_do_ecdh(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t our_pub[64], shared[32], secret[32], rnd[64];
+    if (p256_gen_keypair(c->auth_priv, our_pub) != 0) { auth_fail(c, "keygen"); return; }
+    if (p256_ecdh_shared_secret(shared, c->auth_priv, c->auth_cpub) != 0) { auth_fail(c, "ecdh"); return; }
+    sha256(shared, 32, secret);
+    memcpy(rnd, c->auth_rh, 32); memcpy(rnd + 32, c->auth_rc, 32);
+    gip_prf(secret, 32, "Master Secret", rnd, 64, c->auth_master, 48);
+    uint8_t pkt[82];                            /* header10 + pubkey64 + trailer8 */
+    memset(pkt, 0, sizeof(pkt));
+    memcpy(pkt + 10, our_pub, 64);
+    auth_send(d, wcid, c, GA2_HOST_PUBKEY, pkt, 82);
+}
+
+static void auth_send_finish(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t ts[32], fin[32];
+    sha256_peek(&c->auth_ts, ts);
+    gip_prf(c->auth_master, 48, "Host Finished", ts, 32, fin, 32);
+    uint8_t pkt[50];                            /* header10 + transcript32 + trailer8 */
+    memset(pkt, 0, sizeof(pkt));
+    memcpy(pkt + 10, fin, 32);
+    auth_send(d, wcid, c, GA2_HOST_FINISH, pkt, 50);
+}
+
+static void auth_send_complete(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    uint8_t pl[2] = { 0x01, 0x00 };             /* context=CONTROL, control=COMPLETE; no ack */
+    auth_gip_send(d, wcid, c, pl, 2, 0);
+    c->auth_done = 1; c->auth_active = 0;
+    g_xb.auth_fails = 0;                         /* success: clear the failure count */
+    log_line("xbox: pad %d authenticated (headset audio available)", wcid);
+}
+
+/* Abort the handshake and count the failure (caps retries so a pad we can't auth won't loop). */
+static void auth_fail(xb_client_t *c, const char *why)
+{
+    (void)why;
+    if (c->auth_active && g_xb.auth_fails < 100) g_xb.auth_fails++;
+    c->auth_active = 0;
+}
+
+/* Controller ACK (inner command 0x01): advance based on what we sent last. */
+static void auth_on_ack(xb_dev_t *d, int wcid, xb_client_t *c)
+{
+    switch (c->auth_last) {
+    case GA_HOST_HELLO_V1: auth_request(d, wcid, c, GA_CLIENT_HELLO_V1, 80); break;
+    case GA2_HOST_HELLO:   auth_request(d, wcid, c, GA2_CLIENT_HELLO, 172); break;
+    case GA2_HOST_PUBKEY:  auth_send_finish(d, wcid, c); break;
+    case GA2_HOST_FINISH:  auth_request(d, wcid, c, GA2_CLIENT_FINISH, 64); break;
+    default: break;
+    }
+}
+
+/* A client data packet (dcmd). Handlers that only request the next packet send now; those that must
+ * be ordered in the transcript (pubkey, finish) defer their send via the auth_do_* flags. */
+static void auth_dispatch(xb_dev_t *d, int wcid, xb_client_t *c, uint8_t dcmd, const uint8_t *body, int blen)
+{
+    switch (dcmd) {
+    case GA2_CLIENT_HELLO:
+        if (blen >= 32) { memcpy(c->auth_rc, body, 32); auth_request(d, wcid, c, GA2_CLIENT_CERT, 768); }
+        break;
+    case GA2_CLIENT_CERT:
+        auth_request(d, wcid, c, GA2_CLIENT_PUBKEY, 128);
+        break;
+    case GA2_CLIENT_PUBKEY:
+        if (blen >= 64) { memcpy(c->auth_cpub, body, 64); c->auth_do_ecdh = 1; }
+        break;
+    case GA2_CLIENT_FINISH:
+        if (blen >= 32) {
+            uint8_t ts[32], expect[32];
+            sha256_peek(&c->auth_ts, ts);
+            gip_prf(c->auth_master, 48, "Device Finished", ts, 32, expect, 32);
+            if (memcmp(body, expect, 32) == 0) { c->auth_do_complete = 1; }
+            else { log_line("xbox: pad %d auth finish mismatch", wcid); auth_fail(c, "finish"); }
+        }
+        break;
+    default: break;
+    }
+}
+
+/* Process an auth payload (the GIP 0x06 packet body, already de-chunked if it arrived chunked). */
+static void auth_process_payload(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *pl, int pllen)
+{
+    if (!c->auth_active) return;
+    if (pllen < 6) return;
+    uint8_t ctx = pl[0], iopts = pl[1], ierr = pl[2], hcmd = pl[3];
+    if (ctx != 0x00) return;                    /* handshake context only */
+    if (ierr != 0x00) { log_line("xbox: pad %d auth error 0x%02x", wcid, ierr); auth_fail(c, "error"); return; }
+    if (iopts & 0x01) {                         /* ACKNOWLEDGE */
+        if (hcmd == 0x01) auth_on_ack(d, wcid, c);
+        else { log_line("xbox: pad %d auth rejected (cmd 0x%02x)", wcid, hcmd); auth_fail(c, "rejected"); }
+        return;
+    }
+    if (pllen < 10) return;
+    uint8_t dcmd = pl[6];
+    if (hcmd != dcmd) {                          /* protocol upgrade -> v2 */
+        sha256_init(&c->auth_ts);
+        auth2_send_hello(d, wcid, c);
+        return;
+    }
+    auth_dispatch(d, wcid, c, dcmd, pl + 10, pllen - 10);
+    sha256_update(&c->auth_ts, pl + 6, (size_t)(pllen - 6));   /* hash data header + payload */
+    if (c->auth_do_ecdh)     { c->auth_do_ecdh = 0;     auth_do_ecdh(d, wcid, c); }
+    if (c->auth_do_complete) { c->auth_do_complete = 0; auth_send_complete(d, wcid, c); }
+}
+
+/* Acknowledge a received chunk (xone gip_acknowledge_pkt): length = bytes so far, remaining = rest. */
+static void send_chunk_ack(xb_dev_t *d, int wcid, uint8_t seq, uint8_t cmd, unsigned received, unsigned total)
+{
+    unsigned rem = total > received ? total - received : 0;
+    uint8_t ack[13] = { GIP_ACK, GIP_OPT_INTERNAL, seq, 9,
+                        0x00, cmd, GIP_OPT_INTERNAL,
+                        (uint8_t)received, (uint8_t)(received >> 8), 0x00, 0x00,
+                        (uint8_t)rem, (uint8_t)(rem >> 8) };
+    send_gip(d, wcid, ack, sizeof(ack));
+}
+
+/* Reassemble a chunked GIP transfer (opt has GIP_OPT_CHUNK). Returns 1 if fully handled. */
+static int gip_reassemble(xb_dev_t *d, int wcid, xb_client_t *c, const uint8_t *g, int len)
+{
+    uint8_t cmd = g[0], opt = g[1], seq = g[2];
+    int p = 3;
+    unsigned plen = 0; int sh = 0;
+    do { plen |= (unsigned)(g[p] & 0x7f) << sh; sh += 7; } while ((g[p++] & 0x80) && p < len);
+    unsigned choff = 0; sh = 0;
+    do { choff |= (unsigned)(g[p] & 0x7f) << sh; sh += 7; } while ((g[p++] & 0x80) && p < len);
+    int hl = p;
+    const uint8_t *data = g + hl;
+    if (opt & 0x40) {                           /* CHUNK_START: choff carries the total length */
+        c->chunk_on = (choff <= sizeof(c->chunk_buf));
+        c->chunk_cmd = cmd;
+        c->chunk_total = choff;
+        choff = 0;
+    }
+    if (c->chunk_on && cmd == c->chunk_cmd) {
+        if (plen > 0 && (uint64_t)choff + plen <= c->chunk_total && hl + (int)plen <= len)
+            memcpy(c->chunk_buf + choff, data, plen);
+        if (opt & GIP_OPT_ACK_REQ) send_chunk_ack(d, wcid, seq, cmd, choff + plen, c->chunk_total);
+        if (plen == 0) {                        /* empty chunk => transfer complete */
+            if (cmd == GIP_AUTHENTICATE && c->auth_active)
+                auth_process_payload(d, wcid, c, c->chunk_buf, (int)c->chunk_total);
+            c->chunk_on = 0;
+        }
+    }
+    return 1;
+}
+
 static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
 {
     if (wcid < 1 || wcid > XB_MAX_CLIENTS || !d->clients[wcid - 1].used || len < 4) return;
@@ -1298,6 +1632,8 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
     uint8_t cmd = g[0], opt = g[1], seq = g[2];
     unsigned glen = g[3] & 0x7f;                /* variable length: 7 bits per byte */
     if ((g[3] & 0x80) && len >= 5) glen |= (unsigned)(g[4] & 0x7f) << 7;
+
+    if (opt & 0x80) { gip_reassemble(d, wcid, c, g, len); return; }  /* chunked transfer */
 
     if (opt & GIP_OPT_ACK_REQ) {
         uint8_t ack[13] = { GIP_ACK, (uint8_t)(GIP_OPT_INTERNAL | (opt & 0x0f)), seq, 9,
@@ -1327,6 +1663,18 @@ static void handle_gip(xb_dev_t *d, int wcid, const uint8_t *g, int len)
             send_gip(d, wcid, led, sizeof(led));
             publish(c);
         }
+        /* Authenticate the controller when the jack-audio feature is on — that is what makes the
+         * controller expose its headset client. Skipped after repeated failures (safety). */
+        if (audio_enabled() && g_xb.auth_fails < 3) auth_start(d, wcid, c);
+        break;
+    case GIP_AUTHENTICATE:
+        if (c->auth_active) {
+            int hl = (g[3] & 0x80) ? 5 : 4;
+            auth_process_payload(d, wcid, c, g + hl, len - hl);
+        }
+        break;
+    case GIP_ACK:
+        if (c->tx_active) auth_tx_on_ack(d, wcid, c, g, len);
         break;
     case GIP_STATUS:
         if (len >= 5) {
@@ -1656,8 +2004,14 @@ static void run(xb_dev_t *d)
         }
         long now = now_ms();
         /* Headset-audio handshake + 8 ms tone pump, every loop (faster than the rumble cadence). */
-        for (int i = 0; i < XB_MAX_CLIENTS; i++)
-            if (d->clients[i].used) hs_tick(d, i + 1, &d->clients[i], now);
+        for (int i = 0; i < XB_MAX_CLIENTS; i++) {
+            if (!d->clients[i].used) continue;
+            hs_tick(d, i + 1, &d->clients[i], now);
+            /* If the audio feature was switched on after a pad was already connected, authenticate
+             * it once now so its headset client appears. */
+            if (audio_enabled() && g_xb.auth_fails < 3 && d->clients[i].announced && !d->clients[i].auth_tried)
+                auth_start(d, i + 1, &d->clients[i]);
+        }
         if (now - rumble_at >= 20) {
             rumble_at = now;
             /* Keep the DualSense-haptics envelope fresh while the feature is on: locate the buffer
@@ -1752,8 +2106,9 @@ int xbox_dongle_init(void) { return 1; }
 void xbox_dongle_cleanup(void) {}
 int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
 int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
-void xbox_dongle_set_tone(int on) { (void)on; }
-int xbox_dongle_tone(void) { return 0; }
+void xbox_dongle_set_audio_mode(int mode) { (void)mode; }
+int xbox_dongle_audio_mode(void) { return 0; }
+void xbox_dongle_test_tone(int ms) { (void)ms; }
 int xbox_dongle_headset_detected(void) { return 0; }
 int xbox_dongle_headset_streaming(void) { return 0; }
 

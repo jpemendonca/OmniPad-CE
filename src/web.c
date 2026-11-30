@@ -282,10 +282,10 @@ static void handle_client(int cfd)
         int jlen = snprintf(json, sizeof(json),
             "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,"
             "\"haptic\":%u,\"haptic_raw\":%u,\"haptic_found\":%d,\"haptic_on\":%d,"
-            "\"padaudio_on\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
+            "\"padaudio_mode\":%d,\"padaudio_jack\":%d,\"padaudio_streaming\":%d,\"slots\":[",
             ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now,
             haptics_level(), haptics_rms_milli(), haptics_found(), haptics_enabled(),
-            xbox_dongle_tone(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
+            xbox_dongle_audio_mode(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
 
         for (int i = 0; i < MAX_SLOTS; i++) {
             vpad_slot_info_t info;
@@ -446,11 +446,12 @@ static void handle_client(int cfd)
     else if (strncmp(req, "POST /api/padaudio", 18) == 0) {
         /* Prototype: play a 440 Hz test tone out an Xbox pad's 3.5mm jack to prove the audio path.
          * e.g. POST /api/padaudio?tone=1 . Plug a headset/transducer into the pad first. */
-        char *pt = strstr(req, "tone=");
-        if (pt) xbox_dongle_set_tone(atoi(pt + 5));
-        char ok[128];
-        snprintf(ok, sizeof(ok), "{\"tone\":%d,\"jack\":%d,\"streaming\":%d}",
-                 xbox_dongle_tone(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
+        char *pm = strstr(req, "mode="), *ptst = strstr(req, "test=");
+        if (pm) xbox_dongle_set_audio_mode(atoi(pm + 5));
+        if (ptst) xbox_dongle_test_tone(atoi(ptst + 5) ? 3000 : 0);   /* test=1 => 3 s tone */
+        char ok[160];
+        snprintf(ok, sizeof(ok), "{\"mode\":%d,\"jack\":%d,\"streaming\":%d}",
+                 xbox_dongle_audio_mode(), xbox_dongle_headset_detected(), xbox_dongle_headset_streaming());
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

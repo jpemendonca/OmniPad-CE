@@ -45,4 +45,9 @@ int  haptics_enabled(void);
 void haptics_set_params(int gain, int gate_milli, int mode, int decay_pct);
 void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct);
 
+/* Pull `frames` mono samples of the live haptic PCM as S16LE, for streaming to an Xbox pad's 3.5mm
+ * jack (free-running read of the orbis_audiod buffer; independent of the rumble envelope). Returns
+ * the number of frames written (0 if the buffer isn't located). Locates the buffer on demand. */
+int haptics_audio_pull(int16_t *dst, int frames);
+
 #endif /* HAPTICS_H */
