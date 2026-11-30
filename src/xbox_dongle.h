@@ -21,6 +21,8 @@ int xbox_dongle_test_rumble(int vslot, int large, int small, int ms);
  * mode: 0 off, 1 haptics (DualSense haptic PCM), 2 game audio, 3 both. Off by default. */
 void xbox_dongle_set_audio_mode(int mode);
 int  xbox_dongle_audio_mode(void);
+void xbox_dongle_set_audio_level(int pct);  /* master jack volume 0-100 % */
+int  xbox_dongle_audio_level(void);
 void xbox_dongle_test_tone(int ms);       /* play a 440 Hz test tone out the jack for `ms` ms */
 int  xbox_dongle_headset_detected(void);  /* 1 if an authenticated pad exposed a headset client */
 int  xbox_dongle_headset_streaming(void); /* 1 if audio is being streamed to a jack */

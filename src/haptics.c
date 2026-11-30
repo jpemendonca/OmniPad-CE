@@ -185,23 +185,25 @@ void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
 
 int haptics_audio_pull(int16_t *dst, int frames)
 {
-    if (!g_found && !haptics_init()) return 0;
+    if (!g_found) { haptics_init(); return 0; }
     if (frames <= 0) return 0;
     if (frames > 1024) frames = 1024;
 
-    static uint32_t rd = 0;                 /* free-running read offset in bytes */
+    /* Replay the live haptic waveform (the detailed version — voices, tyres, impacts) with a
+     * seamless ring wrap and a lift so it is audible; the master volume scales it down. */
+    static uint32_t rd = 0;
     static float fb[1024];
-    uint32_t need = (uint32_t)frames * 4;   /* float32 */
-    if (rd + need > AUD_LIVE_LEN) rd = 0;    /* keep each read contiguous */
-    if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + rd), fb, need) != 0) { g_found = 0; return 0; }
-    rd += need;
+    uint32_t need = (uint32_t)frames * 4;               /* float32 */
+    uint32_t first = AUD_LIVE_LEN - rd;
+    if (first > need) first = need;
+    if (mdbg_copyout(g_pid, (intptr_t)(g_live_va + rd), fb, first) != 0) { g_found = 0; return 0; }
+    if (first < need && mdbg_copyout(g_pid, (intptr_t)g_live_va, (uint8_t *)fb + first, need - first) != 0) { g_found = 0; return 0; }
+    rd = (rd + need) % AUD_LIVE_LEN;
 
-    /* The haptic waveform sits well below full scale; lift it so it is actually felt/heard on the
-     * jack, then hard-clip. 8x suits GTA-ish haptics; tune by feel later. */
     const float gain = 8.0f;
     for (int i = 0; i < frames; i++) {
         float f = fb[i];
-        if (f != f) f = 0.0f;               /* NaN guard */
+        if (f != f) f = 0.0f;
         f *= gain;
         if (f > 1.0f) f = 1.0f; else if (f < -1.0f) f = -1.0f;
         dst[i] = (int16_t)(f * 32767.0f);

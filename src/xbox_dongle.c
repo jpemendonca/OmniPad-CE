@@ -356,12 +356,13 @@ static struct {
     uint8_t         test_level[2];
     long            test_until;
     volatile int    audio_mode;     /* jack audio source: 0 off, 1 haptics, 2 game, 3 both */
+    volatile int    audio_level;    /* master output volume 0-100 % (default 40) */
     volatile long   tone_until;     /* the test melody plays out the jack while now_ms() < this */
     volatile long   tone_start;     /* when the test melody began (for note timing) */
     volatile int    hs_detected;    /* a headset client was seen on some pad (for the dashboard) */
     volatile int    hs_streaming;   /* at least one headset reached the streaming state */
     volatile int    auth_fails;     /* consecutive auth failures; stop trying after a few (safety) */
-} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1 };
+} g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1, .audio_level = 40 };
 
 enum { AUDIO_OFF = 0, AUDIO_HAPTICS = 1, AUDIO_GAME = 2, AUDIO_BOTH = 3 };
 
@@ -1156,6 +1157,8 @@ void xbox_dongle_set_audio_mode(int mode)
     log_line("xbox: jack audio mode = %s", names[mode]);
 }
 int xbox_dongle_audio_mode(void) { return g_xb.audio_mode; }
+void xbox_dongle_set_audio_level(int pct) { g_xb.audio_level = pct < 0 ? 0 : pct > 100 ? 100 : pct; }
+int xbox_dongle_audio_level(void) { return g_xb.audio_level; }
 void xbox_dongle_test_tone(int ms)              /* play the test melody out the jack for `ms` */
 {
     if (ms < 0) ms = 0; if (ms > 20000) ms = 20000;
@@ -1263,6 +1266,7 @@ static int hs_build_audio(uint8_t *buf, xb_client_t *c)
         } else {
             s = i < have ? mono[i] : 0;                  /* silence if the source has no data yet */
         }
+        s = (int16_t)((int)s * g_xb.audio_level / 100);  /* master volume */
         for (int ch = 0; ch < c->hs_ch; ch++) {          /* same sample on both channels (mono source) */
             buf[n++] = (uint8_t)(s & 0xff);
             buf[n++] = (uint8_t)((s >> 8) & 0xff);
@@ -2040,9 +2044,8 @@ static void run(xb_dev_t *d)
         }
         if (now - rumble_at >= 20) {
             rumble_at = now;
-            /* Keep the DualSense-haptics envelope fresh while the feature is on: locate the buffer
-             * once (retry slowly until orbis_audiod is up), then sample it every 20 ms. Nothing
-             * touches orbis_audiod while haptics are off (the default). */
+            /* Keep the DualSense-haptics envelope fresh while the rumble feature is on: locate the
+             * buffer once, then sample it every 20 ms. Nothing touches orbis_audiod while off. */
             if (haptics_enabled()) {
                 if (haptics_found()) haptics_poll();
                 else if (now - haptics_at > 2000) { haptics_at = now; haptics_init(); }
@@ -2134,6 +2137,8 @@ int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
 int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
 void xbox_dongle_set_audio_mode(int mode) { (void)mode; }
 int xbox_dongle_audio_mode(void) { return 0; }
+void xbox_dongle_set_audio_level(int pct) { (void)pct; }
+int xbox_dongle_audio_level(void) { return 40; }
 void xbox_dongle_test_tone(int ms) { (void)ms; }
 int xbox_dongle_headset_detected(void) { return 0; }
 int xbox_dongle_headset_streaming(void) { return 0; }
