@@ -12,7 +12,7 @@ In scope:
 
 Out of scope:
 - The console's internal Bluetooth radio.
-- Rumble, haptics and adaptive triggers on pads other than those on the Xbox Wireless Adapter.
+- Rumble, haptics and adaptive triggers on Bluetooth pads, the Switch Pro and generic HID pads.
 - The touchpad as a surface (it is a single click).
 - The microphone of a headset plugged into a pad.
 
@@ -119,6 +119,8 @@ There are none. No `.env`, keys or accounts. The only external input is the Real
 GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
 
 ## Decisions
+
+- **2026-11-30: rumble on USB pads** (`pad_rumble.c`, `usb_hotplug.c`). One mix of the game's motor bytes, its trigger effects and the haptics envelope serves the Xbox adapter and the USB readers. The packet comes from what the driver already says: `PADDRV_GIP` gets xone's GIP rumble, an XInput pad that takes the player-LED command on its OUT endpoint gets the XInput rumble there, a DualShock 4 gets output report 0x05 with only the rumble bit. The reader sends it when the levels change, checked every 20 ms. A send can hold the reader for up to 40 ms, so a pad that refuses five in a row gets no more. The haptics envelope is still read only on the Xbox adapter's thread, which now polls it with no adapter plugged in too; a level older than 200 ms is not played. A GameSir pad that shows as `045e:028e` rumbled on its cable and on its dongle (PS5, FW 11.40, 30 Nov); its OUT endpoint is 0x05.
 
 - **2026-11-30: feedback and audio for pads on the Xbox Wireless Adapter** (`xbox_dongle.c`, `haptics.c`, `trigger_effect.c`, `gip_crypto.c`). Learned on the PS5 (FW 11.40, Series pad):
   - Classic vibration and trigger effects come from `scePadVirtualDeviceGetRemoteSetting` and go out as the GIP motor command. A trigger effect becomes a level on that trigger's motor.

@@ -46,7 +46,9 @@ The official DualSense stays player 1 on the console's own radio. OmniPad never 
 
 **Controllers with several modes** (GameSir G7, G7 SE, G7 Pro and others) show up on USB as a different controller in each mode, and OmniPad picks how to read them by that. In PS4 mode they show up as a DualShock 4 and work. In Xbox or PC mode they may not: switch to PS4 mode (see the controller's manual or app for how).
 
-Not supported: the touchpad as a surface (it works as a single click). Rumble, trigger effects and haptics reach Xbox pads on the Xbox Wireless Adapter only (see below); other pads get none yet.
+Not supported: the touchpad as a surface (it works as a single click).
+
+**Rumble.** The game's vibration reaches Xbox pads on the Xbox Wireless Adapter (see below) and these pads on USB: XInput pads, on a cable or their own 2.4 GHz dongle (tested on a PS5, FW 11.40, with a GameSir pad both ways), Xbox One and Series pads on a cable, which also get trigger effects on their trigger motors, and the DualShock 4 (these two written from the spec, not yet tested on a console). Bluetooth pads, the Xbox 360 wireless receiver, the Switch Pro and generic HID pads get none yet. A game's DualSense haptics can be turned into rumble on the same pads: it is experimental and off by default, under **DualSense haptics** on the dashboard.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
