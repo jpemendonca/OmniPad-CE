@@ -133,7 +133,7 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 - **2026-10-22: one IN transfer kept queued per USB pad.** Restarting a timed-out transfer every 15 ms lost presses from pads that report only on change.
 - **2026-10-22: the 8BitDo Ultimate 2C needs the XInput player-LED command (`01 03 02`) on its OUT endpoint** before it reports.
 - **2026-10-24: one driver per controller model** (`pad_drivers.c`), so that fixing one pad cannot break another.
-- **2026-10-24: Bluetooth through OmniPad's own USB adapter.** Sharing the internal radio, as AnyPad and PR 18 do, left the DualSense stuck until a restart. Injecting into `SceRemotePlay` was dropped.
+- **2026-10-24: Bluetooth through OmniPad's own USB adapter.** Sharing the internal radio, as AnyPad and PR 18 do, left the DualSense stuck until a restart.
 - **2026-10-25: the AnyPad host was vendored** (`src/bt/`) rather than rewritten. Three changes were needed for a dedicated adapter, and they are listed in `src/bt/README.md`:
   - authentication at once on reconnect, since the DS4 drops a link after ~170 ms;
   - an SDP server, since the DS4 hangs up when its SDP request is refused;
