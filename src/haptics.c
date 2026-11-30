@@ -49,7 +49,7 @@
 static int      g_pid      = -1;
 static uint64_t g_live_va  = 0;              /* VA of the live PCM window */
 static int      g_found    = 0;
-static int      g_enabled  = 0;              /* off by default; enable from the dashboard */
+static int      g_enabled  = 1;              /* the dashboard switches it off */
 static float    g_env      = 0.0f;           /* smoothed output envelope */
 static float    g_base     = 0.0f;           /* slow baseline, for transient mode */
 static volatile uint8_t  g_level     = 0;
@@ -204,6 +204,40 @@ void haptics_get_params(int *gain, int *gate_milli, int *mode, int *decay_pct)
     if (gate_milli) *gate_milli = (int)(g_gate * 1000.0f + 0.5f);
     if (mode)       *mode       = g_mode;
     if (decay_pct)  *decay_pct  = (int)(g_decay * 100.0f + 0.5f);
+}
+
+/* The haptics choices survive a restart, like the jack-audio ones. */
+#define HAPTICS_CFG_PATH "/data/anypad/haptics.cfg"
+
+void haptics_save(void)
+{
+    FILE *f = fopen(HAPTICS_CFG_PATH ".tmp", "w");
+    if (!f) { log_line("haptics: cannot write %s", HAPTICS_CFG_PATH); return; }
+    int gain, gate, mode, decay;
+    haptics_get_params(&gain, &gate, &mode, &decay);
+    fprintf(f, "enabled=%d\ngain=%d\ngate=%d\nmode=%d\ndecay=%d\n", g_enabled, gain, gate, mode, decay);
+    if (fclose(f) != 0 || rename(HAPTICS_CFG_PATH ".tmp", HAPTICS_CFG_PATH) != 0)
+        log_line("haptics: cannot save %s", HAPTICS_CFG_PATH);
+}
+
+void haptics_load(void)
+{
+    FILE *f = fopen(HAPTICS_CFG_PATH, "r");
+    if (!f) return;                              /* first run: keep the defaults */
+    char line[64];
+    int gain = 0, gate = -1, mode = -1, decay = -1;
+    while (fgets(line, sizeof(line), f)) {
+        int v;
+        if (sscanf(line, "enabled=%d", &v) == 1) haptics_set_enabled(v);
+        else if (sscanf(line, "gain=%d", &v) == 1) gain = v;
+        else if (sscanf(line, "gate=%d", &v) == 1) gate = v;
+        else if (sscanf(line, "mode=%d", &v) == 1) mode = v;
+        else if (sscanf(line, "decay=%d", &v) == 1) decay = v;
+    }
+    fclose(f);
+    haptics_set_params(gain, gate, mode, decay);
+    haptics_get_params(&gain, &gate, &mode, &decay);
+    log_line("haptics: restored: %s, gate %d, gain %d, mode %d, decay %d", g_enabled ? "on" : "off", gate, gain, mode, decay);
 }
 
 void haptics_set_audio_lag(int ms) { g_audio_lag_ms = ms < 0 ? 0 : ms > 290 ? 290 : ms; }

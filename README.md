@@ -48,7 +48,7 @@ The official DualSense stays player 1 on the console's own radio. OmniPad never 
 
 Not supported: the touchpad as a surface (it works as a single click).
 
-**Rumble.** The game's vibration reaches Xbox pads on the Xbox Wireless Adapter (see below) and these pads on USB: XInput pads, on a cable or their own 2.4 GHz dongle (tested on a PS5, FW 11.40, with a GameSir pad both ways), Xbox One and Series pads on a cable, which also get trigger effects on their trigger motors, and the DualShock 4 (these two written from the spec, not yet tested on a console). Bluetooth pads, the Xbox 360 wireless receiver, the Switch Pro and generic HID pads get none yet. A game's DualSense haptics can be turned into rumble on the same pads: it is experimental and off by default, under **DualSense haptics** on the dashboard.
+**Rumble.** The game's vibration reaches Xbox pads on the Xbox Wireless Adapter (see below) and these pads on USB: XInput pads, on a cable or their own 2.4 GHz dongle (tested on a PS5, FW 11.40, with a GameSir pad both ways), Xbox One and Series pads on a cable, which also get trigger effects on their trigger motors, and the DualShock 4 (these two written from the spec, not yet tested on a console). Bluetooth pads, the Xbox 360 wireless receiver, the Switch Pro and generic HID pads get none yet. A game's DualSense haptics are turned into rumble on the same pads, for games that send little or no classic vibration: **DualSense haptics** on the dashboard switches it off and sets how strong a moment must be to reach the motors.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
@@ -104,7 +104,7 @@ Pads on the adapter also get what the game sends to a DualSense:
 
 - **Rumble:** the game's vibration plays on the pad's two motors.
 - **Trigger effects:** adaptive-trigger effects play on the trigger motors of pads that have them (Xbox One and Series). The triggers buzz; they do not push back.
-- **DualSense haptics as rumble:** games that only send haptics, and no classic vibration, can still shake the pad. It is experimental and off by default: turn it on under **DualSense haptics** on the dashboard, where the impact gate sets how strong a moment must be to reach the motors.
+- **DualSense haptics as rumble:** games that only send haptics, and no classic vibration, still shake the pad. It is on by default: **DualSense haptics** on the dashboard switches it off, and its impact gate sets how strong a moment must be to reach the motors. The choice stays saved across restarts.
 - **Audio at the 3.5 mm jack:** plug a headset or a transducer into the pad and it plays the game's sound, the DualSense haptic signal, or both. Both are on by default, and nothing is sent until something is plugged in. **Controller jack audio** on the dashboard has a switch and a volume for each, and they stay saved across restarts. The microphone is not used.
 
 These were tested on FW 11.40 with a Series pad. Haptics and jack audio read the console's audio service's memory, so another firmware may not have them: the pad then works as before, without them.

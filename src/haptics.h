@@ -37,6 +37,10 @@ int haptics_found(void);
 void haptics_set_enabled(int on);
 int  haptics_enabled(void);
 
+/* Keep the switch and the tuning across restarts: save after a change, load once at start-up. */
+void haptics_save(void);
+void haptics_load(void);
+
 /* Runtime tuning (dashboard /api/haptics). Pass <0 (or 0 for gain) to leave a field unchanged.
  *   gain:       signal -> level scale
  *   gate_milli: silence threshold, in rms*1000

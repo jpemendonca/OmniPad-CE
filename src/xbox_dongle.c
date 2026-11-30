@@ -6,6 +6,7 @@
 #include "log.h"
 #include "haptics.h"
 #include "pad_rumble.h"
+#include "usb_hotplug.h"
 #include "gip_crypto.h"
 #include "p256-m.h"
 #include "rest.h"
@@ -1100,22 +1101,28 @@ static void publish(xb_client_t *c)
     vpad_update(c->vslot, &s);
 }
 
-/* Keeps the DualSense-haptics envelope fresh while the rumble feature is on: locates the buffer
- * once, then samples it. Nothing touches orbis_audiod while it is off. Called about every 20 ms,
- * and only from this thread: it is the one thread that reads orbis_audiod. */
-static void haptics_tick(long now)
+/* Keeps the DualSense-haptics envelope fresh while the rumble feature is on and a pad can play it
+ * (`wanted`): locates the buffer once, then samples it. Nothing touches orbis_audiod otherwise.
+ * Called about every 20 ms, and only from this thread: it is the one thread that reads orbis_audiod. */
+#define HAPTICS_RETRY_MS      2000
+#define HAPTICS_RETRY_SLOW_MS 30000    /* after HAPTICS_RETRIES misses: a firmware that lays the buffer out differently */
+#define HAPTICS_RETRIES       5
+static void haptics_tick(long now, int wanted)
 {
     static long tried_at;
-    if (!haptics_enabled()) return;
-    if (haptics_found()) haptics_poll();
-    else if (now - tried_at > 2000) { tried_at = now; haptics_init(); }
+    static int misses;
+    if (!haptics_enabled() || !wanted) return;
+    if (haptics_found()) { misses = 0; haptics_poll(); return; }
+    if (now - tried_at < (misses < HAPTICS_RETRIES ? HAPTICS_RETRY_MS : HAPTICS_RETRY_SLOW_MS)) return;
+    tried_at = now;
+    if (!haptics_init()) misses++;
 }
 
 /* Waits with no adapter running. USB pads play the haptics envelope too, so it is kept fresh here. */
 static void idle_wait(int ms)
 {
     for (int t = 0; t < ms && !g_xb.stop; t += 20) {
-        if (!rest_quiet()) haptics_tick(now_ms());
+        if (!rest_quiet()) haptics_tick(now_ms(), usb_hotplug_rumble_pads() > 0);
         sleep_ms(20);
     }
 }
@@ -2111,7 +2118,9 @@ static void run(xb_dev_t *d)
         }
         if (now - rumble_at >= 20) {
             rumble_at = now;
-            haptics_tick(now);
+            int pads = usb_hotplug_rumble_pads();
+            for (int i = 0; i < XB_MAX_CLIENTS; i++) pads += d->clients[i].used;
+            haptics_tick(now, pads > 0);
             forward_rumble(d);
         }
         if (d->pairing && now > d->pairing_until) toggle_pairing(d, 0);
@@ -2175,6 +2184,7 @@ int xbox_dongle_init(void)
 {
     g_xb.stop = 0;
     audio_load();
+    haptics_load();
     if (pthread_create(&g_xb.thread, NULL, xb_worker, NULL) != 0) {
         log_line("xbox: worker thread not started");
         return 0;

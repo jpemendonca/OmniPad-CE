@@ -412,6 +412,13 @@ static void forward_rumble(usb_slot_device_t *dev, uint8_t l2, uint8_t r2, long 
     }
 }
 
+int usb_hotplug_rumble_pads(void)
+{
+    int n = 0;
+    for (int i = 0; i < MAX_SLOTS; i++) n += g_usb_hotplug.devices[i].active && g_usb_hotplug.devices[i].can_rumble;
+    return n;
+}
+
 int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms)
 {
     if (slot < 0 || slot >= MAX_SLOTS) return PAD_RUMBLE_NONE;
@@ -428,6 +435,7 @@ int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms)
     return (dev->drv->flags & PADDRV_GIP) ? PAD_RUMBLE_TRIGGERS : PAD_RUMBLE_MOTORS;
 }
 #else
+int usb_hotplug_rumble_pads(void) { return 0; }
 int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms) { (void)slot; (void)levels; (void)ms; return PAD_RUMBLE_NONE; }
 #endif
 

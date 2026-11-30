@@ -442,6 +442,7 @@ static void handle_client(int cfd)
         if (pe) haptics_set_enabled(atoi(pe + 8));
         haptics_set_params(pg ? atoi(pg + 5) : 0, pt ? atoi(pt + 5) : -1,
                            pmd ? atoi(pmd + 5) : -1, pd ? atoi(pd + 6) : -1);
+        if (pg || pt || pmd || pd || pe) haptics_save();
         int gain = 0, gate = 0, mode = 0, decay = 0;
         haptics_get_params(&gain, &gate, &mode, &decay);
         char ok[160];
