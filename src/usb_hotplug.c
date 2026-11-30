@@ -1,6 +1,8 @@
 #include "usb_hotplug.h"
 #include "usb_controllers.h"
 #include "pad_drivers.h"
+#include "pad_rumble.h"
+#include "haptics.h"
 #include "bt_adapter.h"
 #include "xbox_dongle.h"
 #include "ps5_vpad.h"
@@ -54,6 +56,11 @@ typedef struct {
     uint8_t               tx_buf[64];
     int                   in_pending;   /* an IN transfer is queued in the kernel */
     int                   in_done;      /* it completed while send_packet was polling */
+    volatile int          can_rumble;   /* its driver has a rumble packet and the pad an OUT endpoint */
+    long                  rumble_at;    /* when its motors were last checked */
+    pad_rumble_t          rumble;       /* the levels it took last */
+    uint8_t               rumble_seq;
+    int                   rumble_fails; /* rumble packets it refused in a row */
 #else
     int                   ep_fd[6];
 #endif
@@ -360,6 +367,71 @@ static void log_raw_report(int slot, const char *why, const uint8_t *report, int
              slot, why, n, hex, (unsigned)st->buttons, st->lx, st->ly, st->rx, st->ry, st->l2, st->r2);
 }
 
+#ifdef __PROSPERO__
+#define RUMBLE_EVERY_MS 20
+#define RUMBLE_GIVE_UP  5      /* a pad that refuses this many in a row gets no more: each costs up to 40 ms of input */
+
+/* Dashboard rumble test: slot, levels 0-100, end time */
+static pthread_mutex_t g_test_lock = PTHREAD_MUTEX_INITIALIZER;
+static int     g_test_slot = -1;
+static uint8_t g_test_level[2];
+static long    g_test_until;
+
+static int send_rumble(usb_slot_device_t *dev, const pad_rumble_t *want)
+{
+    uint8_t pkt[PAD_RUMBLE_MAX];
+    if (++dev->rumble_seq == 0) dev->rumble_seq = 1;   /* GIP: 0 is not a sequence number */
+    size_t n = pad_rumble_packet(dev->drv, want, dev->rumble_seq, pkt);
+    return n > 0 && usb_fs_send_packet(dev, pkt, (uint32_t)n, 40) > 0;
+}
+
+/* Passes the game's vibration, its trigger effects and the haptics envelope on to the pad, when
+ * they change. `l2` and `r2` are how far its triggers are pressed. */
+static void forward_rumble(usb_slot_device_t *dev, uint8_t l2, uint8_t r2, long now)
+{
+    if (!dev->can_rumble || now - dev->rumble_at < RUMBLE_EVERY_MS) return;
+    dev->rumble_at = now;
+
+    pad_rumble_t want = { 0, 0, 0, 0 };
+    pthread_mutex_lock(&g_test_lock);
+    int testing = g_test_slot == dev->slot && now < g_test_until;
+    if (testing) { want.large = g_test_level[0]; want.small = g_test_level[1]; }
+    pthread_mutex_unlock(&g_test_lock);
+    vpad_feedback_t fb;
+    if (!testing && vpad_get_feedback(dev->slot, &fb))
+        pad_rumble_mix(fb.large, fb.small, fb.l2_effect, fb.r2_effect, l2, r2, haptics_level(), &want);
+    if (memcmp(&want, &dev->rumble, sizeof(want)) == 0) return;
+
+    if (send_rumble(dev, &want)) {
+        dev->rumble = want;
+        dev->rumble_fails = 0;
+    } else if (++dev->rumble_fails >= RUMBLE_GIVE_UP) {
+        dev->can_rumble = 0;
+        log_line("usb_hotplug: slot %d refused %d rumble packets in a row, rumble is off for this pad",
+                 dev->slot, dev->rumble_fails);
+    }
+}
+
+int usb_hotplug_test_rumble(int slot, int large, int small, int ms)
+{
+    int found = slot >= 0 && slot < MAX_SLOTS && g_usb_hotplug.devices[slot].active
+             && g_usb_hotplug.devices[slot].can_rumble;
+    if (found) {
+        pthread_mutex_lock(&g_test_lock);
+        g_test_slot = slot;
+        g_test_level[0] = (uint8_t)(large < 0 ? 0 : large > 100 ? 100 : large);
+        g_test_level[1] = (uint8_t)(small < 0 ? 0 : small > 100 ? 100 : small);
+        g_test_until = now_ms() + (ms < 0 ? 0 : ms > 5000 ? 5000 : ms);
+        pthread_mutex_unlock(&g_test_lock);
+    }
+    log_line("usb_hotplug: rumble test on slot %d (%d/%d, %d ms)%s", slot, large, small, ms,
+             found ? "" : ": no USB pad with rumble there");
+    return found;
+}
+#else
+int usb_hotplug_test_rumble(int slot, int large, int small, int ms) { (void)slot; (void)large; (void)small; (void)ms; return 0; }
+#endif
+
 static void *usb_reader_worker(void *arg)
 {
     usb_slot_device_t *dev = (usb_slot_device_t *)arg;
@@ -434,6 +506,9 @@ static void *usb_reader_worker(void *arg)
         int r = usb_fs_send_packet(dev, led_p1, sizeof(led_p1), 80);
         log_line("usb_hotplug: XInput player LED sent on OUT for slot %d -> %d", dev->slot, r);
     }
+    uint8_t rumble_probe[PAD_RUMBLE_MAX], last_l2 = 0, last_r2 = 0;
+    dev->can_rumble = dev->use_fs && dev->has_out && pad_rumble_packet(dev->drv, &dev->rumble, 1, rumble_probe) > 0;
+    log_line("usb_hotplug: slot %d %s", dev->slot, dev->can_rumble ? "takes rumble" : "has no rumble");
 #endif
 
     while (!dev->stop_thread) {
@@ -446,6 +521,7 @@ static void *usb_reader_worker(void *arg)
             uint8_t x360_led[] = { 0x01, 0x03, 0x06 };
             usb_fs_send_packet(dev, x360_led, sizeof(x360_led), 40);
         }
+        forward_rumble(dev, last_l2, last_r2, cur_time);
 #endif
 
         int n = 0;
@@ -504,6 +580,10 @@ static void *usb_reader_worker(void *arg)
                 }
                 vpad_update(dev->slot, &st);
                 last_data_time = cur_time;
+#ifdef __PROSPERO__
+                last_l2 = st.l2;
+                last_r2 = st.r2;
+#endif
 
                 if (st.buttons != 0 && (cur_time - last_log_t > 300)) {
                     last_log_t = cur_time;
@@ -542,6 +622,9 @@ static void *usb_reader_worker(void *arg)
 
 
 #ifdef __PROSPERO__
+    const pad_rumble_t still = { 0, 0, 0, 0 };
+    if (dev->can_rumble && memcmp(&dev->rumble, &still, sizeof(still)) != 0) send_rumble(dev, &still);
+    dev->can_rumble = 0;
     if (dev->use_fs && dev->fd >= 0) {
         struct usb_fs_uninit uninit;
         memset(&uninit, 0, sizeof(uninit));

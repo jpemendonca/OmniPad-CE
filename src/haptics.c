@@ -1,6 +1,7 @@
 #include "haptics.h"
 #include "shellui_inject.h"   /* elevate_privileges, find_process_by_name */
 #include "log.h"
+#include "util.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ static int      g_enabled  = 0;              /* off by default; enable from the 
 static float    g_env      = 0.0f;           /* smoothed output envelope */
 static float    g_base     = 0.0f;           /* slow baseline, for transient mode */
 static volatile uint8_t  g_level     = 0;
+static volatile long     g_polled_at = 0;    /* when haptics_poll last ran */
 static volatile uint16_t g_rms_milli = 0;    /* raw rms * 1000, for the dashboard/tuning */
 
 /* Runtime-tunable (dashboard /api/haptics), so we can tune feel without re-pairing the pad.
@@ -130,6 +132,7 @@ int haptics_init(void)
 
 void haptics_poll(void)
 {
+    g_polled_at = now_ms();
     if (!g_enabled || !g_found) {
         g_env = 0.0f;
         g_level = 0;
@@ -178,7 +181,10 @@ void haptics_poll(void)
     g_level = (uint8_t)lvl;
 }
 
-uint8_t haptics_level(void) { return g_level; }
+/* A level nobody refreshed is not played: the polling thread can be busy starting an adapter, and
+ * a pad would hold its last buzz for those seconds. */
+#define LEVEL_STALE_MS 200
+uint8_t haptics_level(void) { return now_ms() - g_polled_at > LEVEL_STALE_MS ? 0 : g_level; }
 uint16_t haptics_rms_milli(void) { return g_rms_milli; }
 int haptics_found(void) { return g_found; }
 void haptics_set_enabled(int on) { g_enabled = on ? 1 : 0; if (!on) { g_env = 0.0f; g_level = 0; } }

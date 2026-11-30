@@ -5,6 +5,7 @@
 #include "pad_types.h"
 #include "log.h"
 #include "haptics.h"
+#include "pad_rumble.h"
 #include "gip_crypto.h"
 #include "p256-m.h"
 #include "rest.h"
@@ -1099,6 +1100,26 @@ static void publish(xb_client_t *c)
     vpad_update(c->vslot, &s);
 }
 
+/* Keeps the DualSense-haptics envelope fresh while the rumble feature is on: locates the buffer
+ * once, then samples it. Nothing touches orbis_audiod while it is off. Called about every 20 ms,
+ * and only from this thread: it is the one thread that reads orbis_audiod. */
+static void haptics_tick(long now)
+{
+    static long tried_at;
+    if (!haptics_enabled()) return;
+    if (haptics_found()) haptics_poll();
+    else if (now - tried_at > 2000) { tried_at = now; haptics_init(); }
+}
+
+/* Waits with no adapter running. USB pads play the haptics envelope too, so it is kept fresh here. */
+static void idle_wait(int ms)
+{
+    for (int t = 0; t < ms && !g_xb.stop; t += 20) {
+        if (!rest_quiet()) haptics_tick(now_ms());
+        sleep_ms(20);
+    }
+}
+
 /* Passes the game's vibration on to each pad, and its adaptive-trigger effects to the trigger motors.
  * The packet is xone's gip_send_rumble: all four motors, magnitudes 0-100, held until the next one. */
 static void forward_rumble(xb_dev_t *d)
@@ -1115,17 +1136,11 @@ static void forward_rumble(xb_dev_t *d)
         if (c->vslot == test_slot) {
             memcpy(m, test, 2);
         } else if (vpad_get_feedback(c->vslot, &fb)) {
-            m[0] = (uint8_t)(fb.large * 100 / 255);
-            m[1] = (uint8_t)(fb.small * 100 / 255);
-            m[2] = trigger_effect_level(fb.l2_effect, c->last.l2);
-            m[3] = trigger_effect_level(fb.r2_effect, c->last.r2);
-            /* Add DualSense haptics (an audio signal the classic motor bytes never carry) as an
-             * envelope on top of classic rumble. The buffer is a single global stream, so for now
-             * it drives every Xbox pad; fine for one pad, approximate with several. */
-            int hap = haptics_level() * 100 / 255;
-            if (hap > m[0]) m[0] = (uint8_t)hap;         /* big (low-freq) motor */
-            int hap_small = hap * 3 / 4;
-            if (hap_small > m[1]) m[1] = (uint8_t)hap_small; /* some on the small motor for texture */
+            /* The haptics buffer is a single global stream, so it drives every pad: fine for one
+             * pad, approximate with several. */
+            pad_rumble_t r;
+            pad_rumble_mix(fb.large, fb.small, fb.l2_effect, fb.r2_effect, c->last.l2, c->last.r2, haptics_level(), &r);
+            m[0] = r.large; m[1] = r.small; m[2] = r.l2; m[3] = r.r2;
         }
         if (memcmp(m, c->rumble, sizeof(m)) == 0) continue;
         uint8_t gip[13] = { GIP_RUMBLE, 0x00, next_seq(c), 9, 0x00, 0x0f, m[2], m[3], m[0], m[1], 0xff, 0x00, 0xeb };
@@ -2064,7 +2079,7 @@ static void run(xb_dev_t *d)
 {
     log_line("xbox: adapter ready; press its button, then the pair button on the pad");
     set_led(d, LED_OFF);
-    long stats_at = now_ms(), rumble_at = 0, haptics_at = 0;
+    long stats_at = now_ms(), rumble_at = 0;
     while (!g_xb.stop && !d->gone) {
         /* When streaming audio, wake right at the next 8 ms audio deadline so frames go out on a
          * steady cadence (one per deadline), instead of blocking a full 10 ms and sending in bursts. */
@@ -2096,12 +2111,7 @@ static void run(xb_dev_t *d)
         }
         if (now - rumble_at >= 20) {
             rumble_at = now;
-            /* Keep the DualSense-haptics envelope fresh while the rumble feature is on: locate the
-             * buffer once, then sample it every 20 ms. Nothing touches orbis_audiod while off. */
-            if (haptics_enabled()) {
-                if (haptics_found()) haptics_poll();
-                else if (now - haptics_at > 2000) { haptics_at = now; haptics_init(); }
-            }
+            haptics_tick(now);
             forward_rumble(d);
         }
         if (d->pairing && now > d->pairing_until) toggle_pairing(d, 0);
@@ -2124,7 +2134,7 @@ static void *xb_worker(void *arg)
         d->fd = -1;
         for (int i = 0; i < XB_MAX_CLIENTS; i++) d->clients[i].vslot = -1;
         if (rest_quiet() || !find_dongle(d)) {
-            sleep_ms(XB_SCAN_INTERVAL_MS);
+            idle_wait(XB_SCAN_INTERVAL_MS);
             continue;
         }
         pthread_mutex_lock(&g_xb.lock);
@@ -2156,7 +2166,7 @@ static void *xb_worker(void *arg)
             snprintf(g_xb.done, sizeof(g_xb.done), "%s", d->path);
             g_xb.done_ids = (uint32_t)d->vid << 16 | d->pid;
         }
-        sleep_ms(XB_SCAN_INTERVAL_MS);
+        idle_wait(XB_SCAN_INTERVAL_MS);
     }
     return NULL;
 }

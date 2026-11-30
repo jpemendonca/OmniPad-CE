@@ -417,9 +417,10 @@ static void handle_client(int cfd)
     }
     else if (strncmp(req, "POST /api/rumble", 16) == 0) {
         char *p = strstr(req, "slot="), *pl = strstr(req, "large="), *ps = strstr(req, "small="), *pm = strstr(req, "ms=");
-        int found = xbox_dongle_test_rumble(p ? atoi(p + 5) : -1, pl ? atoi(pl + 6) : 60, ps ? atoi(ps + 6) : 60,
-                                            pm ? atoi(pm + 3) : 800);
-        const char *ok = found ? "{\"status\":\"rumbling\"}" : "{\"status\":\"no_xbox_pad\"}";
+        int slot = p ? atoi(p + 5) : -1, large = pl ? atoi(pl + 6) : 60, small = ps ? atoi(ps + 6) : 60;
+        int ms = pm ? atoi(pm + 3) : 800;
+        int found = xbox_dongle_test_rumble(slot, large, small, ms) || usb_hotplug_test_rumble(slot, large, small, ms);
+        const char *ok = found ? "{\"status\":\"rumbling\"}" : "{\"status\":\"no_rumble\"}";
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);
