@@ -416,11 +416,19 @@ static void handle_client(int cfd)
         write(cfd, res, (size_t)res_len);
     }
     else if (strncmp(req, "POST /api/rumble", 16) == 0) {
-        char *p = strstr(req, "slot="), *pl = strstr(req, "large="), *ps = strstr(req, "small="), *pm = strstr(req, "ms=");
-        int slot = p ? atoi(p + 5) : -1, large = pl ? atoi(pl + 6) : 60, small = ps ? atoi(ps + 6) : 60;
-        int ms = pm ? atoi(pm + 3) : 800;
-        int found = xbox_dongle_test_rumble(slot, large, small, ms) || usb_hotplug_test_rumble(slot, large, small, ms);
-        const char *ok = found ? "{\"status\":\"rumbling\"}" : "{\"status\":\"no_rumble\"}";
+        /* slot=, large= and small= (the two motors, 0-100), lt= and rt= (the trigger motors), ms= */
+        char *p = strstr(req, "slot="), *pl = strstr(req, "large="), *ps = strstr(req, "small="), *pm = strstr(req, "ms="),
+             *plt = strstr(req, "lt="), *prt = strstr(req, "rt=");
+        int slot = p ? atoi(p + 5) : -1, ms = pm ? atoi(pm + 3) : 800;
+        int v[4] = { pl ? atoi(pl + 6) : 60, ps ? atoi(ps + 6) : 60, plt ? atoi(plt + 3) : 0, prt ? atoi(prt + 3) : 0 };
+        for (int i = 0; i < 4; i++) v[i] = v[i] < 0 ? 0 : v[i] > 100 ? 100 : v[i];
+        const pad_rumble_t levels = { (uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3] };
+        int can = xbox_dongle_test_rumble(slot, &levels, ms);
+        if (can == PAD_RUMBLE_NONE) can = usb_hotplug_test_rumble(slot, &levels, ms);
+        if (can == PAD_RUMBLE_NONE) log_line("web: rumble test on slot %d: no pad with rumble there", slot);
+        const char *ok = can == PAD_RUMBLE_NONE ? "{\"status\":\"no_rumble\"}"
+                       : (v[2] || v[3]) && can != PAD_RUMBLE_TRIGGERS ? "{\"status\":\"no_trigger_motors\"}"
+                       : "{\"status\":\"rumbling\"}";
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             strlen(ok), ok);

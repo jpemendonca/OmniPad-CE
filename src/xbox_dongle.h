@@ -6,15 +6,17 @@
  * the firmware the user copied to the console, brings the radio up and gives each pad a virtual
  * DualSense slot. The chip and pairing logic follow the xone Linux driver (GPL-2.0-or-later). */
 
+#include "pad_rumble.h"
+
 int xbox_dongle_init(void);
 void xbox_dongle_cleanup(void);
 
 /* 1 while the adapter thread holds this /dev/ugenX.Y, so the USB pad probe leaves it alone */
 int xbox_dongle_owns(const char *dev_path);
 
-/* Runs the motors of the Xbox pad on virtual slot `vslot` at 0-100 for `ms` ms, over whatever the game
- * asks; 0 if no Xbox pad is on that slot */
-int xbox_dongle_test_rumble(int vslot, int large, int small, int ms);
+/* Dashboard rumble test: run the motors of the Xbox pad on virtual slot `vslot` at `levels` for
+ * `ms`. Returns PAD_RUMBLE_TRIGGERS, or PAD_RUMBLE_NONE if no Xbox pad is on that slot. */
+int xbox_dongle_test_rumble(int vslot, const pad_rumble_t *levels, int ms);
 
 /* Route audio to an Xbox controller's 3.5mm jack. The controller only exposes its audio when the
  * pad is authenticated, so turning this on also runs the (secret-free) GIP auth handshake.

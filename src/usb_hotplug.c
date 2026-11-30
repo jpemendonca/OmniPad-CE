@@ -371,11 +371,11 @@ static void log_raw_report(int slot, const char *why, const uint8_t *report, int
 #define RUMBLE_EVERY_MS 20
 #define RUMBLE_GIVE_UP  5      /* a pad that refuses this many in a row gets no more: each costs up to 40 ms of input */
 
-/* Dashboard rumble test: slot, levels 0-100, end time */
+/* Dashboard rumble test: slot, levels, end time */
 static pthread_mutex_t g_test_lock = PTHREAD_MUTEX_INITIALIZER;
-static int     g_test_slot = -1;
-static uint8_t g_test_level[2];
-static long    g_test_until;
+static int          g_test_slot = -1;
+static pad_rumble_t g_test_level;
+static long         g_test_until;
 
 static int send_rumble(usb_slot_device_t *dev, const pad_rumble_t *want)
 {
@@ -395,7 +395,7 @@ static void forward_rumble(usb_slot_device_t *dev, uint8_t l2, uint8_t r2, long 
     pad_rumble_t want = { 0, 0, 0, 0 };
     pthread_mutex_lock(&g_test_lock);
     int testing = g_test_slot == dev->slot && now < g_test_until;
-    if (testing) { want.large = g_test_level[0]; want.small = g_test_level[1]; }
+    if (testing) want = g_test_level;
     pthread_mutex_unlock(&g_test_lock);
     vpad_feedback_t fb;
     if (!testing && vpad_get_feedback(dev->slot, &fb))
@@ -412,24 +412,23 @@ static void forward_rumble(usb_slot_device_t *dev, uint8_t l2, uint8_t r2, long 
     }
 }
 
-int usb_hotplug_test_rumble(int slot, int large, int small, int ms)
+int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms)
 {
-    int found = slot >= 0 && slot < MAX_SLOTS && g_usb_hotplug.devices[slot].active
-             && g_usb_hotplug.devices[slot].can_rumble;
-    if (found) {
-        pthread_mutex_lock(&g_test_lock);
-        g_test_slot = slot;
-        g_test_level[0] = (uint8_t)(large < 0 ? 0 : large > 100 ? 100 : large);
-        g_test_level[1] = (uint8_t)(small < 0 ? 0 : small > 100 ? 100 : small);
-        g_test_until = now_ms() + (ms < 0 ? 0 : ms > 5000 ? 5000 : ms);
-        pthread_mutex_unlock(&g_test_lock);
-    }
-    log_line("usb_hotplug: rumble test on slot %d (%d/%d, %d ms)%s", slot, large, small, ms,
-             found ? "" : ": no USB pad with rumble there");
-    return found;
+    if (slot < 0 || slot >= MAX_SLOTS) return PAD_RUMBLE_NONE;
+    const usb_slot_device_t *dev = &g_usb_hotplug.devices[slot];
+    if (!dev->active || !dev->can_rumble) return PAD_RUMBLE_NONE;
+    pthread_mutex_lock(&g_test_lock);
+    g_test_slot = slot;
+    g_test_level = *levels;
+    g_test_until = now_ms() + (ms < 0 ? 0 : ms > 5000 ? 5000 : ms);
+    pthread_mutex_unlock(&g_test_lock);
+    log_line("usb_hotplug: rumble test on slot %d (%d/%d, triggers %d/%d, %d ms)", slot,
+             levels->large, levels->small, levels->l2, levels->r2, ms);
+    /* Only GIP carries the trigger motors */
+    return (dev->drv->flags & PADDRV_GIP) ? PAD_RUMBLE_TRIGGERS : PAD_RUMBLE_MOTORS;
 }
 #else
-int usb_hotplug_test_rumble(int slot, int large, int small, int ms) { (void)slot; (void)large; (void)small; (void)ms; return 0; }
+int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms) { (void)slot; (void)levels; (void)ms; return PAD_RUMBLE_NONE; }
 #endif
 
 static void *usb_reader_worker(void *arg)

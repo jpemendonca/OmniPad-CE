@@ -353,8 +353,8 @@ static struct {
     uint32_t        done_ids;
     uint32_t        logged_ids[6][21];
     int             resets;         /* USB resets tried since the adapter last started */
-    int             test_slot;      /* dashboard rumble test: virtual slot, levels 0-100, end time */
-    uint8_t         test_level[2];
+    int             test_slot;      /* dashboard rumble test: virtual slot, levels, end time */
+    pad_rumble_t    test_level;
     long            test_until;
     volatile int    audio_mode;     /* jack audio source: 0 off, 1 haptics, 2 game, 3 both */
     volatile int    audio_hlevel;   /* haptics volume at the jack, 0-100 % */
@@ -1126,7 +1126,7 @@ static void forward_rumble(xb_dev_t *d)
 {
     pthread_mutex_lock(&g_xb.lock);
     int test_slot = now_ms() < g_xb.test_until ? g_xb.test_slot : -1;
-    uint8_t test[2] = { g_xb.test_level[0], g_xb.test_level[1] };
+    pad_rumble_t test = g_xb.test_level;
     pthread_mutex_unlock(&g_xb.lock);
     for (int i = 0; i < XB_MAX_CLIENTS; i++) {
         xb_client_t *c = &d->clients[i];
@@ -1134,7 +1134,7 @@ static void forward_rumble(xb_dev_t *d)
         uint8_t m[4] = { 0, 0, 0, 0 };
         vpad_feedback_t fb;
         if (c->vslot == test_slot) {
-            memcpy(m, test, 2);
+            m[0] = test.large; m[1] = test.small; m[2] = test.l2; m[3] = test.r2;
         } else if (vpad_get_feedback(c->vslot, &fb)) {
             /* The haptics buffer is a single global stream, so it drives every pad: fine for one
              * pad, approximate with several. */
@@ -1148,20 +1148,20 @@ static void forward_rumble(xb_dev_t *d)
     }
 }
 
-int xbox_dongle_test_rumble(int vslot, int large, int small, int ms)
+int xbox_dongle_test_rumble(int vslot, const pad_rumble_t *levels, int ms)
 {
     int found = 0;
     pthread_mutex_lock(&g_xb.lock);
     for (int i = 0; i < XB_MAX_CLIENTS; i++) found |= g_dev.clients[i].used && g_dev.clients[i].vslot == vslot;
     if (found) {
         g_xb.test_slot = vslot;
-        g_xb.test_level[0] = (uint8_t)(large < 0 ? 0 : large > 100 ? 100 : large);
-        g_xb.test_level[1] = (uint8_t)(small < 0 ? 0 : small > 100 ? 100 : small);
+        g_xb.test_level = *levels;
         g_xb.test_until = now_ms() + (ms < 0 ? 0 : ms > 5000 ? 5000 : ms);
     }
     pthread_mutex_unlock(&g_xb.lock);
-    log_line("xbox: rumble test on slot %d (%d/%d, %d ms)%s", vslot, large, small, ms, found ? "" : ": no Xbox pad there");
-    return found;
+    if (found) log_line("xbox: rumble test on slot %d (%d/%d, triggers %d/%d, %d ms)", vslot,
+                        levels->large, levels->small, levels->l2, levels->r2, ms);
+    return found ? PAD_RUMBLE_TRIGGERS : PAD_RUMBLE_NONE;
 }
 
 void xbox_dongle_set_audio_mode(int mode)
@@ -2197,7 +2197,7 @@ void xbox_dongle_cleanup(void)
 int xbox_dongle_init(void) { return 1; }
 void xbox_dongle_cleanup(void) {}
 int xbox_dongle_owns(const char *dev_path) { (void)dev_path; return 0; }
-int xbox_dongle_test_rumble(int vslot, int large, int small, int ms) { (void)vslot; (void)large; (void)small; (void)ms; return 0; }
+int xbox_dongle_test_rumble(int vslot, const pad_rumble_t *levels, int ms) { (void)vslot; (void)levels; (void)ms; return PAD_RUMBLE_NONE; }
 void xbox_dongle_set_audio_mode(int mode) { (void)mode; }
 int xbox_dongle_audio_mode(void) { return 0; }
 void xbox_dongle_set_haptic_level(int pct) { (void)pct; }

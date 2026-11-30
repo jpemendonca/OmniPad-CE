@@ -17,6 +17,11 @@ typedef struct {
     uint8_t l2, r2;         /* trigger motors, 0-100; pads without them ignore these */
 } pad_rumble_t;
 
+/* What a rumble test found on a slot */
+#define PAD_RUMBLE_NONE     0   /* no pad there that OmniPad can make rumble */
+#define PAD_RUMBLE_MOTORS   1   /* the two motors */
+#define PAD_RUMBLE_TRIGGERS 2   /* the two motors and the trigger motors */
+
 /* Longest packet pad_rumble_packet writes */
 #define PAD_RUMBLE_MAX 32
 

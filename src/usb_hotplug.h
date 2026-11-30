@@ -1,6 +1,8 @@
 #ifndef USB_HOTPLUG_H
 #define USB_HOTPLUG_H
 
+#include "pad_rumble.h"
+
 #include <stdint.h>
 
 int usb_hotplug_init(void);
@@ -13,8 +15,8 @@ int usb_hotplug_slot_ids(int slot, uint16_t *vid, uint16_t *pid);
 /* How long the slot's USB pad may stay silent before its virtual pad is released; 0 = never */
 long usb_hotplug_idle_release_ms(int slot);
 
-/* Dashboard rumble test: run the motors of the slot's USB pad at `large`/`small` (0-100) for `ms`.
- * Returns 0 if the slot has no USB pad that OmniPad can make rumble. */
-int usb_hotplug_test_rumble(int slot, int large, int small, int ms);
+/* Dashboard rumble test: run the motors of the slot's USB pad at `levels` for `ms`. Returns
+ * PAD_RUMBLE_NONE, PAD_RUMBLE_MOTORS or PAD_RUMBLE_TRIGGERS: what that pad can play. */
+int usb_hotplug_test_rumble(int slot, const pad_rumble_t *levels, int ms);
 
 #endif /* USB_HOTPLUG_H */

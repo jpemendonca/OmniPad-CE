@@ -223,7 +223,6 @@
     .v.ok { color: var(--ok); } .v.warn { color: var(--warn); } .v.bad { color: var(--bad); }
     .note { margin-top: 10px; font-size: 12px; color: var(--muted); }
     .note.warn { color: var(--warn); }
-    .note.remote { word-break: break-all; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
     .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
@@ -478,10 +477,10 @@
         <div class="actions">
           <button type="button" id="btnPS"></button>
           <button type="button" id="btnRumble"></button>
+          <button type="button" id="btnRumbleTrig"></button>
           <button type="button" id="btnDrop" class="danger"></button>
         </div>
         <div class="note" id="rumbleNote"></div>
-        <div class="note kv remote" id="remoteHex"></div>
       </section>
     </div>
 
@@ -599,7 +598,7 @@
           ? `Sem dados há ${s}s. Pela regra de inatividade (${lim} s), o slot é liberado em ${lim - s}s e a tela de perfil volta no próximo botão.`
           : `Sem dados há ${s}s. Pela regra de inatividade (${lim} s), o slot é liberado a qualquer momento e a tela de perfil volta no próximo botão.`,
         quiet: 'Este controle só manda dados quando algo muda. Parado, os relatórios/s caem a zero, e isso é normal.',
-        rumble: 'Testar vibração', kVib: 'Vibração do jogo', rumbleNone: 'O OmniPad ainda não faz este controle vibrar.',
+        rumble: 'Testar vibração', kVib: 'Vibração do jogo', rumbleNone: 'O OmniPad ainda não faz este controle vibrar.', rumbleTrig: 'Testar motores dos gatilhos', rumbleTrigNone: 'Este controle não tem motores nos gatilhos que o OmniPad consiga acionar.',
         hap: 'Háptico DualSense', hapNote: 'Converte o háptico DualSense do jogo em vibração nos controles Xbox. Experimental; desligado por padrão.', hapOn: 'Ativar', hapOff: 'Desativar', hapGateLbl: 'Limiar de impacto', hapOffPill: 'desl.', hapGateNote: 'O limiar é o quão forte um momento háptico precisa ser para os motores vibrarem. Diminua para deixar passar a textura mais fina do jogo — mas a vibração contínua de motor ou passos também passa. Aumente para que só impactos nítidos (batidas, tiros, solavancos) passem. Comece em 8: suba se vibrar demais, desça se perder impactos.', hapGateLo: 'mais textura', hapGateHi: 'só impactos', paHdr:'Áudio no controle', paNote:'Toca som num fone ou transdutor ligado ao conector de 3,5 mm de um controle Xbox, como num DualSense. Ligado por padrão; nada é enviado até você conectar algo.', paOff:'Desl.', paOn:'Lig.', paHaptics:'Háptico', paGame:'Áudio do jogo', paTest:'Tocar som de teste', paHapticsHint:'O sinal háptico DualSense do jogo. Sinta num transdutor ou ouça num fone.', paGameHint:'O som do jogo, em estéreo.', paStreaming:'transmitindo', paReady:'pronto', paNoJack:'conecte no plugue', paLevelLbl:'Volume',
         ps: 'Simular botão PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Parar o OmniPad',
         confirmStop: 'Parar o OmniPad? Os controles param de funcionar até você carregar o payload de novo.',
@@ -660,7 +659,7 @@
           ? `No data for ${s}s. Under the idle rule (${lim} s), the slot is released in ${lim - s}s and the profile screen returns on the next press.`
           : `No data for ${s}s. Under the idle rule (${lim} s), the slot is about to be released and the profile screen returns on the next press.`,
         quiet: 'This controller only sends data when something changes. Idle, reports/s drop to zero, which is normal.',
-        rumble: 'Test rumble', kVib: 'Game vibration', rumbleNone: 'OmniPad cannot make this controller rumble yet.',
+        rumble: 'Test rumble', kVib: 'Game vibration', rumbleNone: 'OmniPad cannot make this controller rumble yet.', rumbleTrig: 'Test trigger motors', rumbleTrigNone: 'This controller has no trigger motors that OmniPad can drive.',
         hap: 'DualSense haptics', hapNote: 'Turns a game’s DualSense haptics into rumble on Xbox pads. Experimental; off by default.', hapOn: 'Enable', hapOff: 'Disable', hapGateLbl: 'Impact gate', hapOffPill: 'off', hapGateNote: 'The gate is how strong a haptic moment must be before the motors buzz. Lower it to let the game’s finer texture through — but steady engine or footstep rumble comes too. Raise it so only clear impacts (crashes, hits, bumps) get through. Start at 8: nudge up if it buzzes too much, down if it misses hits.', hapGateLo: 'more texture', hapGateHi: 'only impacts', paHdr:'Controller jack audio', paNote:'Plays sound through a headset or transducer plugged into an Xbox controller’s 3.5 mm jack, like on a DualSense. On by default; nothing is sent until you plug something in.', paOff:'Off', paOn:'On', paHaptics:'Haptics', paGame:'Game audio', paTest:'Play test sound', paHapticsHint:'The game’s DualSense haptic signal. Feel it through a transducer, or hear it on headphones.', paGameHint:'The game’s sound, in stereo.', paStreaming:'streaming', paReady:'ready', paNoJack:'plug in the jack', paLevelLbl:'Volume',
         ps: 'Simulate PS button', drop: 'Disconnect slot', dropAll: 'Disconnect all', stop: 'Stop OmniPad',
         confirmStop: 'Stop OmniPad? Controllers stop working until you load the payload again.',
@@ -721,7 +720,7 @@
           ? `Sin datos desde hace ${s}s. Por la regla de inactividad (${lim} s), el slot se libera en ${lim - s}s y la pantalla de perfil vuelve con el siguiente botón.`
           : `Sin datos desde hace ${s}s. Por la regla de inactividad (${lim} s), el slot se libera en cualquier momento y la pantalla de perfil vuelve con el siguiente botón.`,
         quiet: 'Este mando solo envía datos cuando algo cambia. En reposo, los informes/s bajan a cero, y es normal.',
-        rumble: 'Probar vibración', kVib: 'Vibración del juego', rumbleNone: 'OmniPad aún no puede hacer vibrar este mando.',
+        rumble: 'Probar vibración', kVib: 'Vibración del juego', rumbleNone: 'OmniPad aún no puede hacer vibrar este mando.', rumbleTrig: 'Probar motores de los gatillos', rumbleTrigNone: 'Este mando no tiene motores en los gatillos que OmniPad pueda accionar.',
         hap: 'Háptica DualSense', hapNote: 'Convierte la háptica DualSense del juego en vibración en los mandos Xbox. Experimental; desactivado por defecto.', hapOn: 'Activar', hapOff: 'Desactivar', hapGateLbl: 'Umbral de impacto', hapOffPill: 'no', hapGateNote: 'El umbral es cuán fuerte debe ser un momento háptico para que los motores vibren. Bájalo para dejar pasar la textura más fina del juego, pero también pasará la vibración continua del motor o de los pasos. Súbelo para que solo pasen impactos claros (choques, golpes, baches). Empieza en 8: súbelo si vibra demasiado, bájalo si pierde impactos.', hapGateLo: 'más textura', hapGateHi: 'solo impactos', paHdr:'Audio en el mando', paNote:'Reproduce sonido en unos auriculares o un transductor conectados al conector de 3,5 mm de un mando Xbox, como en un DualSense. Activado por defecto; no se envía nada hasta que conectas algo.', paOff:'No', paOn:'Sí', paHaptics:'Háptica', paGame:'Audio del juego', paTest:'Reproducir sonido de prueba', paHapticsHint:'La señal háptica DualSense del juego. Siéntela con un transductor u óyela con auriculares.', paGameHint:'El sonido del juego, en estéreo.', paStreaming:'enviando', paReady:'listo', paNoJack:'conecta el jack', paLevelLbl:'Volumen',
         ps: 'Simular botón PS', drop: 'Desconectar slot', dropAll: 'Desconectar todos', stop: 'Detener OmniPad',
         confirmStop: '¿Detener OmniPad? Los mandos dejarán de funcionar hasta que cargues el payload otra vez.',
@@ -782,7 +781,7 @@
           ? `Aucune donnée depuis ${s}s. Selon la règle d’inactivité (${lim} s), le slot sera libéré dans ${lim - s}s et l’écran de profil reviendra au prochain bouton.`
           : `Aucune donnée depuis ${s}s. Selon la règle d’inactivité (${lim} s), le slot peut être libéré à tout moment et l’écran de profil reviendra au prochain bouton.`,
         quiet: 'Cette manette n’envoie des données que lorsque quelque chose change. Au repos, les rapports/s tombent à zéro, c’est normal.',
-        rumble: 'Tester la vibration', kVib: 'Vibration du jeu', rumbleNone: 'OmniPad ne peut pas encore faire vibrer cette manette.',
+        rumble: 'Tester la vibration', kVib: 'Vibration du jeu', rumbleNone: 'OmniPad ne peut pas encore faire vibrer cette manette.', rumbleTrig: 'Tester les moteurs des gâchettes', rumbleTrigNone: 'Cette manette n’a pas de moteurs de gâchette qu’OmniPad puisse piloter.',
         hap: 'Retour haptique DualSense', hapNote: 'Transforme le retour haptique DualSense du jeu en vibration sur les manettes Xbox. Expérimental ; désactivé par défaut.', hapOn: 'Activer', hapOff: 'Désactiver', hapGateLbl: 'Seuil d’impact', hapOffPill: 'off', hapGateNote: 'Le seuil indique la force qu’un moment haptique doit atteindre pour faire vibrer les moteurs. Baissez-le pour laisser passer la texture fine du jeu — mais la vibration continue du moteur ou des pas passe aussi. Montez-le pour ne laisser passer que les impacts nets (chocs, coups, secousses). Commencez à 8 : montez s’il vibre trop, baissez s’il rate des impacts.', hapGateLo: 'plus de texture', hapGateHi: 'impacts seuls', paHdr:'Audio dans la manette', paNote:'Diffuse le son dans un casque ou un transducteur branché sur la prise 3,5 mm d’une manette Xbox, comme sur une DualSense. Activé par défaut ; rien n’est envoyé tant que rien n’est branché.', paOff:'Off', paOn:'On', paHaptics:'Haptique', paGame:'Son du jeu', paTest:'Jouer un son de test', paHapticsHint:'Le signal haptique DualSense du jeu. Ressentez-le avec un transducteur ou écoutez-le au casque.', paGameHint:'Le son du jeu, en stéréo.', paStreaming:'en cours', paReady:'prêt', paNoJack:'branchez la prise', paLevelLbl:'Volume',
         ps: 'Simuler le bouton PS', drop: 'Déconnecter le slot', dropAll: 'Tout déconnecter', stop: 'Arrêter OmniPad',
         confirmStop: 'Arrêter OmniPad ? Les manettes ne fonctionneront plus tant que le payload ne sera pas relancé.',
@@ -843,7 +842,7 @@
           ? `Seit ${s}s keine Daten. Nach der Inaktivitätsregel (${lim} s) wird der Slot in ${lim - s}s frei, und beim nächsten Tastendruck kommt der Profilbildschirm zurück.`
           : `Seit ${s}s keine Daten. Nach der Inaktivitätsregel (${lim} s) wird der Slot jeden Moment frei, und beim nächsten Tastendruck kommt der Profilbildschirm zurück.`,
         quiet: 'Dieser Controller sendet nur Daten, wenn sich etwas ändert. Im Ruhezustand fallen die Berichte/s auf null, das ist normal.',
-        rumble: 'Vibration testen', kVib: 'Vibration vom Spiel', rumbleNone: 'OmniPad kann diesen Controller noch nicht vibrieren lassen.',
+        rumble: 'Vibration testen', kVib: 'Vibration vom Spiel', rumbleNone: 'OmniPad kann diesen Controller noch nicht vibrieren lassen.', rumbleTrig: 'Trigger-Motoren testen', rumbleTrigNone: 'Dieser Controller hat keine Trigger-Motoren, die OmniPad ansteuern kann.',
         hap: 'DualSense-Haptik', hapNote: 'Wandelt die DualSense-Haptik eines Spiels in Vibration auf Xbox-Controllern um. Experimentell; standardmäßig aus.', hapOn: 'Aktivieren', hapOff: 'Deaktivieren', hapGateLbl: 'Aufprall-Schwelle', hapOffPill: 'aus', hapGateNote: 'Die Schwelle legt fest, wie stark ein haptischer Moment sein muss, damit die Motoren brummen. Senke sie, um die feinere Textur des Spiels durchzulassen — dann kommt aber auch das stetige Motor- oder Schrittbrummen durch. Erhöhe sie, sodass nur klare Einschläge (Crashs, Treffer, Stöße) durchkommen. Starte bei 8: höher, wenn es zu viel brummt, niedriger, wenn Treffer fehlen.', hapGateLo: 'mehr Textur', hapGateHi: 'nur Stöße', paHdr:'Audio am Controller', paNote:'Gibt Ton über ein Headset oder einen Wandler an der 3,5-mm-Buchse eines Xbox-Controllers aus, wie bei einem DualSense. Standardmäßig an; gesendet wird erst, wenn etwas eingesteckt ist.', paOff:'Aus', paOn:'An', paHaptics:'Haptik', paGame:'Spielton', paTest:'Testton abspielen', paHapticsHint:'Das DualSense-Haptiksignal des Spiels. Über einen Wandler fühlen oder über Kopfhörer hören.', paGameHint:'Der Ton des Spiels, in Stereo.', paStreaming:'läuft', paReady:'bereit', paNoJack:'Stecker einstecken', paLevelLbl:'Lautstärke',
         ps: 'PS-Taste simulieren', drop: 'Slot trennen', dropAll: 'Alle trennen', stop: 'OmniPad beenden',
         confirmStop: 'OmniPad beenden? Die Controller funktionieren erst wieder, wenn du das Payload neu lädst.',
@@ -904,7 +903,7 @@
           ? `Нет данных ${s} с. По правилу простоя (${lim} с) слот освободится через ${lim - s} с, и при следующем нажатии вернётся экран профиля.`
           : `Нет данных ${s} с. По правилу простоя (${lim} с) слот может освободиться в любой момент, и при следующем нажатии вернётся экран профиля.`,
         quiet: 'Этот контроллер отправляет данные только при изменениях. В покое отчёты/с падают до нуля, это нормально.',
-        rumble: 'Проверить вибрацию', kVib: 'Вибрация от игры', rumbleNone: 'OmniPad пока не умеет включать вибрацию на этом геймпаде.',
+        rumble: 'Проверить вибрацию', kVib: 'Вибрация от игры', rumbleNone: 'OmniPad пока не умеет включать вибрацию на этом геймпаде.', rumbleTrig: 'Проверить моторы курков', rumbleTrigNone: 'У этого геймпада нет моторов в курках, которыми OmniPad может управлять.',
         hap: 'Отдача DualSense', hapNote: 'Превращает тактильную отдачу DualSense из игры в вибрацию на геймпадах Xbox. Экспериментально; по умолчанию выключено.', hapOn: 'Включить', hapOff: 'Выключить', hapGateLbl: 'Порог удара', hapOffPill: 'выкл.', hapGateNote: 'Порог определяет, насколько сильным должен быть тактильный момент, чтобы моторы завибрировали. Понизьте его, чтобы пропускать более тонкую текстуру игры, — но пройдёт и постоянная вибрация двигателя или шагов. Повысьте, чтобы проходили только чёткие удары (аварии, попадания, толчки). Начните с 8: выше, если вибрирует слишком сильно, ниже, если пропускает удары.', hapGateLo: 'больше текстуры', hapGateHi: 'только удары', paHdr:'Звук на геймпаде', paNote:'Выводит звук на наушники или преобразователь в разъёме 3,5 мм геймпада Xbox, как у DualSense. По умолчанию включено; ничего не передаётся, пока вы что-нибудь не подключите.', paOff:'Выкл.', paOn:'Вкл.', paHaptics:'Отдача', paGame:'Звук игры', paTest:'Проиграть тестовый звук', paHapticsHint:'Тактильный сигнал DualSense из игры. Почувствуйте через преобразователь или услышьте в наушниках.', paGameHint:'Звук игры, в стерео.', paStreaming:'идёт', paReady:'готово', paNoJack:'вставьте штекер', paLevelLbl:'Громкость',
         ps: 'Имитировать кнопку PS', drop: 'Отключить слот', dropAll: 'Отключить все', stop: 'Остановить OmniPad',
         confirmStop: 'Остановить OmniPad? Контроллеры не будут работать, пока вы снова не загрузите payload.',
@@ -965,7 +964,7 @@
           ? `${s}秒間データがありません。無操作ルール (${lim}秒) により、スロットは${lim - s}秒後に解放され、次にボタンを押すとプロフィール画面に戻ります。`
           : `${s}秒間データがありません。無操作ルール (${lim}秒) により、スロットはまもなく解放され、次にボタンを押すとプロフィール画面に戻ります。`,
         quiet: 'このコントローラーは変化があるときだけデータを送ります。操作していないとレポート/秒は0になりますが、正常です。',
-        rumble: '振動テスト', kVib: 'ゲームの振動', rumbleNone: 'OmniPadはまだこのコントローラーを振動させられません。',
+        rumble: '振動テスト', kVib: 'ゲームの振動', rumbleNone: 'OmniPadはまだこのコントローラーを振動させられません。', rumbleTrig: 'トリガーモーターをテスト', rumbleTrigNone: 'このコントローラーにはOmniPadが動かせるトリガーモーターがありません。',
         hap: 'DualSenseハプティクス', hapNote: 'ゲームのDualSenseハプティクスをXboxパッドの振動に変換します。実験的機能で、既定ではオフです。', hapOn: '有効化', hapOff: '無効化', hapGateLbl: '衝撃しきい値', hapOffPill: 'オフ', hapGateNote: 'しきい値は、モーターが振動するためにハプティックの瞬間がどれだけ強い必要があるかを決めます。下げるとゲームの細かな質感まで伝わりますが、エンジンや足音の連続的な振動も通ります。上げると明確な衝撃（クラッシュ、ヒット、段差）だけが通ります。まず8から始め、振動しすぎるなら上げ、衝撃を取りこぼすなら下げてください。', hapGateLo: '質感重視', hapGateHi: '衝撃のみ', paHdr:'コントローラー音声', paNote:'DualSenseのように、Xboxコントローラーの3.5mm端子に接続したヘッドセットやトランスデューサーで音を鳴らします。既定でオン。何かを接続するまで何も送信されません。', paOff:'オフ', paOn:'オン', paHaptics:'ハプティクス', paGame:'ゲーム音声', paTest:'テスト音を再生', paHapticsHint:'ゲームのDualSenseハプティック信号。トランスデューサーで感じるか、ヘッドホンで聞けます。', paGameHint:'ゲームの音声（ステレオ）。', paStreaming:'送信中', paReady:'準備完了', paNoJack:'端子に接続', paLevelLbl:'音量',
         ps: 'PSボタンを再現', drop: 'スロットを切断', dropAll: 'すべて切断', stop: 'OmniPadを停止',
         confirmStop: 'OmniPadを停止しますか? ペイロードを再度読み込むまでコントローラーは使えません。',
@@ -1081,7 +1080,7 @@
       $('kRate').textContent = T.kRate; $('kAge').textContent = T.kAge; $('kInj').textContent = T.kInj;
       $('kUp').textContent = T.kUp; $('kConn').textContent = T.kConn; $('kState').textContent = T.kState; $('kBat').textContent = T.kBat;
       $('btnPS').textContent = T.ps; $('btnDrop').textContent = T.drop;
-      $('btnRumble').textContent = T.rumble; $('kVib').textContent = T.kVib; $('rumbleNote').textContent = '';
+      $('btnRumble').textContent = T.rumble; $('btnRumbleTrig').textContent = T.rumbleTrig; $('kVib').textContent = T.kVib; $('rumbleNote').textContent = '';
       $('hHap').textContent = T.hap; $('hapNote').textContent = T.hapNote; $('hapGateLbl').textContent = T.hapGateLbl;
       $('hapGateNote').textContent = T.hapGateNote; $('hapGateLo').textContent = T.hapGateLo; $('hapGateHi').textContent = T.hapGateHi;
       $('hPa').textContent = T.paHdr; $('paNote').textContent = T.paNote;
@@ -1496,11 +1495,11 @@
 
       $('btnPS').disabled = s.status !== ST_READY;
       $('btnRumble').disabled = s.status !== ST_READY;
+      $('btnRumbleTrig').disabled = s.status !== ST_READY;
       $('btnDrop').disabled = free;
       // bytes 3-4 of scePadVirtualDeviceGetRemoteSetting: the motors, as read from libScePad (FW 11.40)
       const rem = s.remote || '';
       $('vVib').textContent = rem.length < 10 ? '—' : `${parseInt(rem.slice(6, 8), 16)} / ${parseInt(rem.slice(8, 10), 16)}`;
-      setText($('remoteHex'), rem ? rem.match(/../g).join(' ') : '');
     }
 
     /* ---------- polling ---------- */
@@ -1833,13 +1832,16 @@
       }));
       $('btnPS').addEventListener('click', () => post(`/api/press_ps?slot=${selected}`));
       $('btnDrop').addEventListener('click', () => post(`/api/disconnect?slot=${selected}`));
-      $('btnRumble').addEventListener('click', async () => {
+      const testRumble = async levels => {
         $('rumbleNote').textContent = '';
         try {
-          const r = await (await fetch(`/api/rumble?slot=${selected}&large=70&small=70&ms=800`, { method: 'POST' })).json();
-          if (r.status !== 'rumbling') $('rumbleNote').textContent = T.rumbleNone;
+          const r = await (await fetch(`/api/rumble?slot=${selected}&${levels}&ms=800`, { method: 'POST' })).json();
+          if (r.status === 'no_trigger_motors') $('rumbleNote').textContent = T.rumbleTrigNone;
+          else if (r.status !== 'rumbling') $('rumbleNote').textContent = T.rumbleNone;
         } catch (e) { /* surfaced by the link indicator */ }
-      });
+      };
+      $('btnRumble').addEventListener('click', () => testRumble('large=70&small=70'));
+      $('btnRumbleTrig').addEventListener('click', () => testRumble('large=0&small=0&lt=70&rt=70'));
       $('btnHap').addEventListener('click', async () => {
         const on = last && last.haptic_on;
         try {
