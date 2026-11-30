@@ -37,6 +37,9 @@ static uint8_t  g_orig_caps[16] = {0};
 static int      g_has_orig = 0;
 static int      g_is_elevated = 0;
 
+int debug_trylock(void) { return pthread_mutex_trylock(&g_ptrace_mutex) == 0; }
+void debug_unlock(void) { pthread_mutex_unlock(&g_ptrace_mutex); }
+
 int elevate_privileges(void)
 {
 #ifdef __PROSPERO__

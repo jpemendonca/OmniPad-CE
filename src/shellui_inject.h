@@ -8,6 +8,13 @@
 int elevate_privileges(void);
 void restore_privileges(void);
 
+/* Reading another process's memory with mdbg must not overlap a ptrace session into SceShellUI or
+ * SceShellCore: with both running, the reader stopped for good and the next PS press never
+ * returned (PS5, FW 11.40, 30 Nov). A reader takes this before its reads and gives up for this
+ * round if a session is running: debug_trylock returns 1 when taken. */
+int debug_trylock(void);
+void debug_unlock(void);
+
 /* Process search */
 pid_t find_process_by_name(const char *name);
 

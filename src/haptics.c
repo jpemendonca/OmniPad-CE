@@ -75,23 +75,35 @@ static int read_dword(pid_t pid, uint64_t va, uint32_t *out)
     return 0;
 }
 
+/* Says why the buffer was not found, once per reason, so a console where it fails can be told
+ * apart from one that is only slow to start its audio daemon. */
+static void locate_failed(const char *why, int a, int b)
+{
+    static char last[96];
+    char msg[96];
+    snprintf(msg, sizeof(msg), why, a, b);
+    if (strcmp(msg, last) == 0) return;
+    snprintf(last, sizeof(last), "%s", msg);
+    log_line("haptics: buffer not found: %s", msg);
+}
+
 /* Scan orbis_audiod's VM map for the haptic region; set g_pid and g_live_va. */
 static int locate(void)
 {
     pid_t pid = find_process_by_name("orbis_audiod.elf");
     if (pid <= 0) pid = find_process_by_name("orbis_audiod");
-    if (pid <= 0) return 0;
+    if (pid <= 0) { locate_failed("no orbis_audiod process", 0, 0); return 0; }
 
     int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, pid };
     size_t size = 0;
-    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0 || size == 0) return 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) != 0 || size == 0) { locate_failed("no memory map for pid %d", pid, 0); return 0; }
     size = size * 2 + 16384;
     uint8_t *buf = malloc(size);
     if (!buf) return 0;
     if (sysctl(mib, 4, buf, &size, NULL, 0) != 0) { free(buf); return 0; }
 
     uint64_t best = 0;
-    int best_exact = 0;
+    int best_exact = 0, candidates = 0, unread = 0;
     for (uint8_t *p = buf; p + 16 <= buf + size;) {
         struct kinfo_vmentry *kv = (struct kinfo_vmentry *)p;
         if (kv->kve_structsize <= 0) break;
@@ -103,9 +115,10 @@ static int locate(void)
         if (ok) {
             uint32_t s0 = 0, s1 = 0;
             uint64_t base = (uint64_t)kv->kve_start;
-            if (read_dword(pid, base + AUD_SIG_OFF, &s0) == 0
-                && read_dword(pid, base + AUD_SIG_OFF + 0x10, &s1) == 0
-                && s0 == AUD_SIG0 && s1 == AUD_SIG1) {
+            candidates++;
+            if (read_dword(pid, base + AUD_SIG_OFF, &s0) != 0 || read_dword(pid, base + AUD_SIG_OFF + 0x10, &s1) != 0) {
+                unread++;
+            } else if (s0 == AUD_SIG0 && s1 == AUD_SIG1) {
                 int exact = (rsz == AUD_REGION_SIZE);
                 if (!best || (exact && !best_exact)) { best = base; best_exact = exact; }
             }
@@ -113,7 +126,7 @@ static int locate(void)
         p += kv->kve_structsize;
     }
     free(buf);
-    if (!best) return 0;
+    if (!best) { locate_failed("%d regions of the right kind, %d of them unreadable, none with the signature", candidates, unread); return 0; }
 
     g_pid = pid;
     g_live_va = best + AUD_LIVE_OFF;
@@ -122,7 +135,7 @@ static int locate(void)
     return 1;
 }
 
-int haptics_init(void)
+static int init_locked(void)
 {
     if (g_found) return 1;
     elevate_privileges();            /* idempotent; needed for mdbg into a system daemon */
@@ -130,7 +143,7 @@ int haptics_init(void)
     return g_found;
 }
 
-void haptics_poll(void)
+static void poll_locked(void)
 {
     g_polled_at = now_ms();
     if (!g_enabled || !g_found) {
@@ -287,9 +300,9 @@ static uint32_t pick_follow_off(void)
     return best_off;
 }
 
-int haptics_audio_pull(int16_t *dst, int frames)
+static int audio_pull_locked(int16_t *dst, int frames)
 {
-    if (!g_found) { haptics_init(); return 0; }
+    if (!g_found) { init_locked(); return 0; }
     if (frames <= 0) return 0;
     if (frames > 1024) frames = 1024;
 
@@ -472,7 +485,7 @@ int  gameaudio_buses(void) { return g_ga_n; }
 void gameaudio_set_gain(int pct) { g_ga_gain_pct = pct < 0 ? 0 : pct > 1600 ? 1600 : pct; }
 int  gameaudio_gain(void) { return g_ga_gain_pct; }
 
-int gameaudio_pull(int16_t *dst, int frames)
+static int gameaudio_pull_locked(int16_t *dst, int frames)
 {
     if (frames <= 0) return 0;
     if (frames > GA_MAX_FRAMES) frames = GA_MAX_FRAMES;
@@ -527,6 +540,40 @@ int gameaudio_pull(int16_t *dst, int frames)
         }
     }
     return frames;
+}
+
+/* Every read of orbis_audiod goes through one of these four, and none of them overlaps a ptrace
+ * session (see debug_trylock). While one runs, a round is skipped: the level goes stale and the
+ * jack gets no frames, for the fraction of a second it lasts. */
+int haptics_init(void)
+{
+    if (!debug_trylock()) return g_found;
+    int r = init_locked();
+    debug_unlock();
+    return r;
+}
+
+void haptics_poll(void)
+{
+    if (!debug_trylock()) return;
+    poll_locked();
+    debug_unlock();
+}
+
+int haptics_audio_pull(int16_t *dst, int frames)
+{
+    if (!debug_trylock()) return 0;
+    int n = audio_pull_locked(dst, frames);
+    debug_unlock();
+    return n;
+}
+
+int gameaudio_pull(int16_t *dst, int frames)
+{
+    if (!debug_trylock()) return 0;
+    int n = gameaudio_pull_locked(dst, frames);
+    debug_unlock();
+    return n;
 }
 
 #else  /* host build: no PS5 memory to read */
