@@ -3,7 +3,8 @@
 
 Slot 1 is a DualShock 4 on a cable that never stops reporting, cycling through every button.
 Slot 2 is a generic 2.4G dongle under the 60s idle rule that only reports on change: it moves for
-a few seconds, then goes quiet long enough to show the idle countdown. Slot 3 is free.
+a few seconds, then goes quiet long enough to show the idle countdown; its right stick rests off
+centre, to try the dead zone on. Slot 3 is free.
 
 With --proxy, /api/* goes to a real OmniPad instead (the page is still served from disk), so the
 dashboard can be worked on against live controllers without rebuilding the payload.

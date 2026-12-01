@@ -484,6 +484,7 @@ int vpad_add(int slot, pad_conn_type_t type, const char *name)
 
     memset(&g_slots[slot], 0, sizeof(internal_slot_t));
     g_slots[slot].last_raw_buttons = 0;
+    memset(g_slots[slot].last_raw_sticks, 128, sizeof g_slots[slot].last_raw_sticks);
     g_slots[slot].raw_buttons_seen = 0;
     pad_state_neutral(&g_slots[slot].last_input);  /* sticks centred until the first report */
     g_slots[slot].status = VP_QUEUED;
