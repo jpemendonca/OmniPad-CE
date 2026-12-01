@@ -88,6 +88,10 @@ static const pad_driver_t k_drivers[] = {
     { 0x054c, 0x0ba0, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4, WIRED, 0, 0, NULL, NULL },
     { 0x054c, 0x0268, "Sony DualShock 3 (USB)",         CTRL_SONY_DS3, WIRED, 0, 0, NULL, NULL },
 
+    /* Hori: licensed PS4 pads that speak the DS4 protocol (report 0x01) */
+    { 0x0f0d, 0x0055, "Horipad 4 FPS (USB)",             CTRL_SONY_DS4, WIRED, 0, 0, NULL, NULL },
+    { 0x0f0d, 0x0066, "Horipad 4 FPS Plus (USB)",        CTRL_SONY_DS4, WIRED, 0, 0, NULL, NULL },
+
     /* Microsoft: the 360 pad speaks XInput, One/Series pads speak GIP */
     { 0x045e, 0x028e, "Xbox 360 / Machenike (XInput)",  CTRL_XBOX_XINPUT, WIRED, 0,
       PADDRV_XINPUT_LED_OUT | PADDRV_X360_KEEPALIVE, NULL, NULL },
