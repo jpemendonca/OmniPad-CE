@@ -40,6 +40,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Xbox One | USB cable | ✅ Confirmed by the community |
 | Xbox 360, DualShock 3, Switch Pro, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
 | Hori Horipad 4 FPS / 4 FPS Plus | USB cable | 🟡 Written from the spec (DS4 protocol), not yet tested on a console |
+| XIM4 (shows up as a Horipad 4 FPS Plus) | USB cable | ✅ Confirmed by the community, FW 12.00 |
 | Nintendo Joy-Con (original), always the two together as one controller | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community |
 | Other Bluetooth pads (Switch Pro, 8BitDo, generic HID) | Bluetooth, through a USB adapter | 🟡 Profiles exist, not yet tested on a console |
 
