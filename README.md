@@ -30,7 +30,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Sony DualShock 4 (CUH-ZCT1) | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | 8BitDo Ultimate 2C | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
 | Machenike G5 Pro / G5 Pro Max SE | 2.4 GHz dongle or USB-C cable | ✅ Tested upstream |
-| GameSir G7 Pro 8K | 2.4 GHz dongle | ✅ Reported working by the community. Use its PS4 mode, see the note below |
+| GameSir G7 Pro 8K | 2.4 GHz dongle | ✅ Reported working by the community |
 | GuliKit TT Pro | 2.4 GHz dongle | ✅ Confirmed by the community |
 | Flydigi Vader 5 Pro | 2.4 GHz dongle | ✅ Reported working by the community |
 | Sony DualShock 4 through an 8BitDo USB Wireless Adapter 2 | USB adapter | ✅ Tested on a PS5, FW 13.60 |
@@ -43,8 +43,6 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Other Bluetooth pads (Switch Pro, 8BitDo, generic HID) | Bluetooth, through a USB adapter | 🟡 Profiles exist, not yet tested on a console |
 
 The official DualSense stays player 1 on the console's own radio. OmniPad never touches that radio.
-
-**Controllers with several modes** (GameSir G7, G7 SE, G7 Pro and others) show up on USB as a different controller in each mode, and OmniPad picks how to read them by that. In PS4 mode they show up as a DualShock 4 and work. In Xbox or PC mode they may not: switch to PS4 mode (see the controller's manual or app for how).
 
 Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
 
