@@ -8,7 +8,8 @@
 #include <string.h>
 
 #define MAX_COMBO 3
-#define RULES_TEXT 384   /* room for REMAP_MAX_RULES of the longest rule */
+#define RULES_TEXT 384   /* room for REMAP_MAX_RULES of the longest rule, plus both dead zones */
+#define DEADZONE_MAX 99
 
 typedef struct {
     uint32_t from, to;
@@ -19,7 +20,10 @@ typedef struct {
     uint16_t vid, pid;
     int      nrules;
     rule_t   rules[REMAP_MAX_RULES];
+    uint8_t  deadzone[2];   /* left and right stick, percent of the travel; 0 = off */
 } pad_rules_t;
+
+static const char *const k_deadzones[2] = { "deadzone_left", "deadzone_right" };
 
 static const struct { const char *name; uint32_t bit; } k_buttons[] = {
     { "cross", PAD_BTN_CROSS }, { "circle", PAD_BTN_CIRCLE }, { "square", PAD_BTN_SQUARE },
@@ -76,6 +80,62 @@ static int parse_rule(const char *s, size_t n, rule_t *r)
     return 1;
 }
 
+/* Reads "deadzone_left=N" or "deadzone_right=N", N from 0 to DEADZONE_MAX. Returns 1 and sets
+ * the zone, 0 if the text is not a dead zone, -1 if it is one with a bad value. */
+static int parse_deadzone(const char *s, size_t n, pad_rules_t *out)
+{
+    for (int i = 0; i < 2; i++) {
+        size_t k = strlen(k_deadzones[i]);
+        if (n <= k + 1 || strncmp(s, k_deadzones[i], k) != 0 || s[k] != '=') continue;
+        int pct = 0;
+        for (size_t j = k + 1; j < n; j++) {
+            if (s[j] < '0' || s[j] > '9' || j - k > 2) return -1;
+            pct = pct * 10 + (s[j] - '0');
+        }
+        out->deadzone[i] = (uint8_t)pct;
+        return 1;
+    }
+    return 0;
+}
+
+static int has_rules(const pad_rules_t *pad)
+{
+    return pad->nrules || pad->deadzone[0] || pad->deadzone[1];
+}
+
+/* Radial dead zone: inside it the stick rests at the centre, outside it the rest of the travel
+ * is stretched back to the full range, so the stick still reaches its edge and does not jump at
+ * the border. */
+static float deadzone_sqrt(float v)
+{
+    float r = v > 1.0f ? v : 1.0f;
+    for (int i = 0; i < 16; i++) r = 0.5f * (r + v / r);   /* Newton: the payload links no libm */
+    return r;
+}
+
+static uint8_t deadzone_axis(float n)
+{
+    int v = 128 + (int)(n * 127.0f + (n >= 0.0f ? 0.5f : -0.5f));
+    return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+
+static void deadzone_apply(uint8_t *x, uint8_t *y, int pct)
+{
+    float nx = ((int)*x - 128) / 127.0f, ny = ((int)*y - 128) / 127.0f;
+    float d = pct / 100.0f, m2 = nx * nx + ny * ny;
+
+    if (m2 <= d * d) {
+        *x = 128;
+        *y = 128;
+        return;
+    }
+    float m = deadzone_sqrt(m2);
+    float k = (m - d) / (1.0f - d);
+    if (k > 1.0f) k = 1.0f;
+    *x = deadzone_axis(nx * k / m);
+    *y = deadzone_axis(ny * k / m);
+}
+
 /* Longer combos come first: L3+R3 must win over a rule for L3 alone. */
 static void insert_rule(pad_rules_t *out, const rule_t *r)
 {
@@ -92,13 +152,18 @@ static int parse_rules(const char *text, pad_rules_t *out)
     const char *p = text;
 
     out->nrules = 0;
+    out->deadzone[0] = out->deadzone[1] = 0;
     while (*p) {
         const char *comma = strchr(p, ',');
         size_t n = comma ? (size_t)(comma - p) : strlen(p);
-        rule_t r;
-        if (out->nrules == REMAP_MAX_RULES || !parse_rule(p, n, &r)) return 0;
-        for (int i = 0; i < out->nrules; i++) if (out->rules[i].from == r.from) return 0;
-        insert_rule(out, &r);
+        int dz = parse_deadzone(p, n, out);
+        if (dz < 0) return 0;
+        if (!dz) {
+            rule_t r;
+            if (out->nrules == REMAP_MAX_RULES || !parse_rule(p, n, &r)) return 0;
+            for (int i = 0; i < out->nrules; i++) if (out->rules[i].from == r.from) return 0;
+            insert_rule(out, &r);
+        }
         if (!comma) break;
         p = comma + 1;
         if (!*p) return 0;
@@ -122,6 +187,10 @@ static void format_rules(const pad_rules_t *pad, char *out, size_t n)
         }
         len += (size_t)snprintf(out + len, n - len, "=%s", button_name(r->to));
     }
+    for (int i = 0; i < 2; i++) {
+        if (!pad->deadzone[i]) continue;
+        len += (size_t)snprintf(out + len, n - len, "%s%s=%u", len ? "," : "", k_deadzones[i], pad->deadzone[i]);
+    }
 }
 
 static pad_rules_t *find_pad(uint16_t vid, uint16_t pid)
@@ -134,7 +203,7 @@ static void set_locked(uint16_t vid, uint16_t pid, const pad_rules_t *rules)
 {
     pad_rules_t *pad = find_pad(vid, pid);
 
-    if (!rules->nrules) {
+    if (!has_rules(rules)) {
         if (pad) *pad = g_pads[--g_npads];
     } else {
         if (!pad) pad = &g_pads[g_npads++];
@@ -231,11 +300,14 @@ void remap_apply(pad_state_t *st)
             if (r->to == PAD_BTN_R2 && level > r2) r2 = level;
         }
     }
+    const int dz_left = pad ? pad->deadzone[0] : 0, dz_right = pad ? pad->deadzone[1] : 0;
     pthread_mutex_unlock(&g_lock);
     if (!pad) return;
     st->buttons = (in & ~drop) | add;
     st->l2 = l2;
     st->r2 = r2;
+    if (dz_left) deadzone_apply(&st->lx, &st->ly, dz_left);
+    if (dz_right) deadzone_apply(&st->rx, &st->ry, dz_right);
 }
 
 int remap_set(uint16_t vid, uint16_t pid, const char *rules)
@@ -248,7 +320,7 @@ int remap_set(uint16_t vid, uint16_t pid, const char *rules)
         return 0;
     }
     pthread_mutex_lock(&g_lock);
-    if (parsed.nrules && !find_pad(vid, pid) && g_npads == REMAP_MAX_PADS) {
+    if (has_rules(&parsed) && !find_pad(vid, pid) && g_npads == REMAP_MAX_PADS) {
         pthread_mutex_unlock(&g_lock);
         log_line("remap: no room for %04x:%04x", vid, pid);
         return 0;
@@ -256,7 +328,8 @@ int remap_set(uint16_t vid, uint16_t pid, const char *rules)
     set_locked(vid, pid, &parsed);
     ok = save_locked();
     pthread_mutex_unlock(&g_lock);
-    log_line("remap: %04x:%04x now has %d rule(s)", vid, pid, parsed.nrules);
+    log_line("remap: %04x:%04x now has %d rule(s), dead zones left %u%% right %u%%", vid, pid,
+             parsed.nrules, parsed.deadzone[0], parsed.deadzone[1]);
     return ok;
 }
 

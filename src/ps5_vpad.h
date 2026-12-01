@@ -27,6 +27,7 @@ typedef struct {
     long            connected_time;
     long            last_update_time;
     uint32_t        last_raw_buttons; /* its buttons before the rules of remap.c */
+    uint8_t         last_raw_sticks[4]; /* lx, ly, rx, ry before the dead zones of remap.c */
     pad_state_t     last_input;       /* last controller report, also before the slot is ready */
     long            last_input_time;  /* 0 if nothing arrived yet */
     uint32_t        inputs_received;  /* reports since the slot was added */
