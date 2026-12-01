@@ -8,7 +8,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 
 **Em português: [Comece aqui](docs/COMECE_AQUI.md)**, o passo a passo e o que fazer se não funcionar.
 
-> OmniPad CE is the community-maintained continuation of [diegobarbosaa/OmniPad-PS5](https://github.com/diegobarbosaa/OmniPad-PS5), which has had no activity since early October 2026. It adds:
+> What OmniPad CE gives you:
 >
 > - Bluetooth controllers through your own USB adapter, so the DualSense keeps the console's internal radio.
 > - The 8BitDo Ultimate 2C.
@@ -29,7 +29,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Sony DualShock 4 (CUH-ZCT1) | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60 |
 | Sony DualShock 4 (CUH-ZCT1) | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | 8BitDo Ultimate 2C | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
-| Machenike G5 Pro / G5 Pro Max SE | 2.4 GHz dongle or USB-C cable | ✅ Tested upstream |
+| Machenike G5 Pro / G5 Pro Max SE | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
 | GameSir G7 Pro 8K | 2.4 GHz dongle | ✅ Reported working by the community |
 | GuliKit TT Pro | 2.4 GHz dongle | ✅ Confirmed by the community |
 | Flydigi Vader 5 Pro | 2.4 GHz dongle | ✅ Reported working by the community |
