@@ -1,5 +1,6 @@
 #include "ps5_vpad.h"
 #include "remap.h"
+#include "klog_parse.h"
 #include "ps_gate.h"
 #include "ui_text.h"
 #include "shellui_inject.h"
@@ -86,6 +87,7 @@ static uint64_t g_match_dev = 0;
 static int g_klog_handle = -1;
 static int g_log_fd = -1;
 static int g_log_is_dev = 0;
+static int g_server_silent = 0;  /* the klog server sent nothing while a pad was added */
 static char g_line[LINE_MAX_LEN];
 static size_t g_line_len = 0;
 
@@ -274,6 +276,18 @@ static int scan_vpad_handle(int32_t user_id, int slot)
 
 static int open_kernel_log(void)
 {
+    /* The klog server can accept the connection and then send nothing, and the pad gets no handle
+     * (issue 22). /dev/klog then goes first, if no other program holds it. */
+    if (g_server_silent) {
+        int dev = open("/dev/klog", O_RDONLY | O_NONBLOCK);
+        if (dev >= 0) {
+            g_log_is_dev = 1;
+            log_line("vpad: reading the kernel log from /dev/klog (the klog server was silent)");
+            return dev;
+        }
+        log_line("vpad: the klog server was silent and /dev/klog did not open (errno=%d)", errno);
+    }
+
     /* Try local klog server (port 3232, kstuff-1.13) first */
     int server_errno = 0;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -319,22 +333,6 @@ static void close_kernel_log(void)
     g_line_len = 0;
 }
 
-static const char *find_word(const char *line, const char *word)
-{
-    size_t wlen = strlen(word);
-    const char *p = line;
-    while ((p = strstr(p, word)) != NULL) {
-        if (p == line || !( (p[-1] >= 'A' && p[-1] <= 'Z') ||
-                             (p[-1] >= 'a' && p[-1] <= 'z') ||
-                             (p[-1] >= '0' && p[-1] <= '9') ||
-                              p[-1] == '_')) {
-            return p;
-        }
-        p += wlen;
-    }
-    return NULL;
-}
-
 static int parse_klog_handle(const char *line)
 {
     const char *p = strstr(line, "Open Pad");
@@ -347,32 +345,6 @@ static int parse_klog_handle(const char *line)
         }
     }
     return -1;
-}
-
-static uint64_t parse_device_id_from_klog(const char *line)
-{
-    if (!strstr(line, "DEVICE_ADDED") && !strstr(line, "device_added") && !strstr(line, "DeviceAdded"))
-        return 0;
-
-    const char *st = strstr(line, "subType");
-    if (!st) st = strstr(line, "subtype");
-    if (!st) st = strstr(line, "SubType");
-    if (st) {
-        st += 7;
-        while (*st == ' ' || *st == ':' || *st == '=') st++;
-        if (strncmp(st, "22", 2) != 0 && strncmp(st, "0x16", 4) != 0) {
-            return 0;
-        }
-    }
-
-    const char *p = find_word(line, "DeviceId");
-    if (!p) p = find_word(line, "deviceId");
-    if (!p) p = find_word(line, "dev_id");
-    if (!p) return 0;
-
-    p += (p[0] == 'd' && p[1] == 'e' && p[2] == 'v') ? 6 : 8;
-    while (*p == ' ' || *p == ':' || *p == '=' ) p++;
-    return hex_to_u64(p);
 }
 
 /* What the kernel log said during an identification, for reports where no device id was found */
@@ -412,7 +384,7 @@ static void poll_kernel_log(void)
                 log_line("vpad: captured Open Pad handle %d from klog", kh);
             }
 
-            uint64_t dev = parse_device_id_from_klog(g_line);
+            uint64_t dev = klog_added_device_id(g_line);
             if (dev && g_pending >= 0) {
                 if (g_matches == 0) {
                     g_match_dev = dev;
@@ -621,6 +593,7 @@ static void finish_identification(long now)
     if (g_matches == 1 && now - g_t_match < T_AMBIGUITY && now - g_t_add < T_IDENTIFY) return;
 
     g_pending = -1;
+    if (!g_log_is_dev) g_server_silent = g_klog_lines == 0;
     close_kernel_log();
 
     if (g_matches == 1) {
