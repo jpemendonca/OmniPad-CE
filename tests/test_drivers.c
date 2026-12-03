@@ -458,8 +458,9 @@ static void test_dragonrise_buttonsAndHat_areRead(void)
 
 /* ---- Thrustmaster T248X in PC mode (issue 17): report 0x07 laid out from its descriptor (KUTN) ---- */
 
-/* id, wheel, Y, Rz, slider, six 8-bit axes, four button bytes, hat (0x0f: centred) */
-#define T248_REPORT(wheel, y, rz, b0, hat) "07 " wheel " " y " " rz " 00 00  00 00 00 00 00 00  " b0 " 00 00 00 " hat
+/* id, wheel, brake, throttle, clutch, six 8-bit axes, four button bytes, hat (0x0f: centred) */
+#define T248_REPORT(wheel, brake, gas, btn, hat) "07 " wheel " " brake " " gas " ff 03  00 00 00 00 00 00  " btn " " hat
+#define T248_NONE "00 00 00 00"
 
 static int parse_t248(const char *hex, pad_state_t *st)
 {
@@ -471,11 +472,11 @@ static int parse_t248(const char *hex, pad_state_t *st)
 
 static void test_t248x_atRest_isCentredAndReleased(void)
 {
-    /* arrange: the first report also tells the parser the pedals rest low */
+    /* arrange: released pedals read 1023 */
     pad_state_t st;
 
     /* act */
-    int parsed = parse_t248(T248_REPORT("00 80", "00 00", "00 00", "00", "0f"), &st);
+    int parsed = parse_t248(T248_REPORT("00 80", "ff 03", "ff 03", T248_NONE, "0f"), &st);
 
     /* assert */
     CHECK(parsed == 1, "a report 0x07 is input");
@@ -489,13 +490,32 @@ static void test_t248x_wheelAndPedals_areRead(void)
     pad_state_t st;
 
     /* act: full left with the throttle down, then full right with the brake half down */
-    parse_t248(T248_REPORT("00 00", "ff 03", "00 00", "00", "0f"), &st);
+    parse_t248(T248_REPORT("00 00", "ff 03", "00 00", T248_NONE, "0f"), &st);
     pad_state_t left = st;
-    parse_t248(T248_REPORT("ff ff", "00 00", "00 02", "00", "0f"), &st);
+    parse_t248(T248_REPORT("ff ff", "00 02", "ff 03", T248_NONE, "0f"), &st);
 
     /* assert */
     CHECK(left.lx == 0 && left.r2 == 255 && left.l2 == 0, "left and throttle, got lx %d r2 %d l2 %d", left.lx, left.r2, left.l2);
-    CHECK(st.lx == 255 && st.l2 == 128 && st.r2 == 0, "right and half brake, got lx %d l2 %d r2 %d", st.lx, st.l2, st.r2);
+    CHECK(left.buttons == PAD_BTN_R2, "a pressed throttle is also the R2 button, got 0x%08x", left.buttons);
+    CHECK(st.lx == 255 && st.l2 == 127 && st.r2 == 0, "right and half brake, got lx %d l2 %d r2 %d", st.lx, st.l2, st.r2);
+}
+
+static void test_t248x_smallTurn_clearsTheGameDeadZone(void)
+{
+    /* arrange */
+    pad_state_t st;
+
+    /* act: inside the centre zone, then about 2% to each side */
+    parse_t248(T248_REPORT("ff 80", "ff 03", "ff 03", T248_NONE, "0f"), &st);
+    int centre = st.lx;
+    parse_t248(T248_REPORT("00 83", "ff 03", "ff 03", T248_NONE, "0f"), &st);
+    int right = st.lx;
+    parse_t248(T248_REPORT("00 7d", "ff 03", "ff 03", T248_NONE, "0f"), &st);
+
+    /* assert */
+    CHECK(centre == 128, "tiny moves stay centred, got %d", centre);
+    CHECK(right >= 179 && right <= 182, "a small right turn starts near 40%%, got %d", right);
+    CHECK(st.lx >= 74 && st.lx <= 77, "a small left turn starts near 40%%, got %d", st.lx);
 }
 
 static void test_t248x_buttonsAndHat_areRead(void)
@@ -503,13 +523,19 @@ static void test_t248x_buttonsAndHat_areRead(void)
     /* arrange */
     pad_state_t st;
 
-    /* act: button 1, then the hat right */
-    parse_t248(T248_REPORT("00 80", "00 00", "00 00", "01", "0f"), &st);
-    uint32_t b1 = st.buttons;
-    parse_t248(T248_REPORT("00 80", "00 00", "00 00", "00", "02"), &st);
+    /* act: cross, then PS with R3, then the L2 button, then the hat right */
+    parse_t248(T248_REPORT("00 80", "ff 03", "ff 03", "20 00 00 00", "0f"), &st);
+    uint32_t cross = st.buttons;
+    parse_t248(T248_REPORT("00 80", "ff 03", "ff 03", "00 10 40 00", "0f"), &st);
+    uint32_t ps = st.buttons;
+    parse_t248(T248_REPORT("00 80", "ff 03", "ff 03", "00 02 00 00", "0f"), &st);
+    pad_state_t l2 = st;
+    parse_t248(T248_REPORT("00 80", "ff 03", "ff 03", T248_NONE, "02"), &st);
 
     /* assert */
-    CHECK(b1 == PAD_BTN_CROSS, "button 1 is cross, got 0x%08x", b1);
+    CHECK(cross == PAD_BTN_CROSS, "bit 5 is cross, got 0x%08x", cross);
+    CHECK(ps == (PAD_BTN_PS | PAD_BTN_R3), "bits 12 and 22 are PS and R3, got 0x%08x", ps);
+    CHECK(l2.buttons == PAD_BTN_L2 && l2.l2 == 255, "the L2 button is a full trigger, got 0x%08x %d", l2.buttons, l2.l2);
     CHECK(st.buttons == PAD_DPAD_RIGHT, "hat right, got 0x%08x", st.buttons);
 }
 
@@ -552,6 +578,7 @@ int main(void)
     test_dragonrise_severalReports_readsTheLast();
     test_t248x_atRest_isCentredAndReleased();
     test_t248x_wheelAndPedals_areRead();
+    test_t248x_smallTurn_clearsTheGameDeadZone();
     test_t248x_buttonsAndHat_areRead();
     test_t248x_otherReport_isStatus();
     test_gip_statusPacket_isNotInput();
