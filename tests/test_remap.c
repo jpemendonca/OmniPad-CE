@@ -178,6 +178,42 @@ static void test_remap_apply_swapTriggers_carriesTravel(void)
     CHECK(light.l2 == 20 && light.r2 == 0, "travel under the digital threshold also moves, got %u %u", light.l2, light.r2);
 }
 
+static void test_remap_apply_triggerOff_dropsButtonAndAxis(void)
+{
+    /* arrange: a worn R2 that presses itself on and off (issue 20) */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "r2=none");
+    pad_state_t st = ds4_state(PAD_BTN_R2 | PAD_BTN_CROSS), light = ds4_state(0);
+    st.r2 = 255;
+    st.l2 = 90;
+    light.r2 = 20;
+
+    /* act */
+    remap_apply(&st);
+    remap_apply(&light);
+
+    /* assert */
+    CHECK(st.buttons == PAD_BTN_CROSS && st.r2 == 0, "R2 reaches the game neither as a button nor as travel, got %u", st.r2);
+    CHECK(st.l2 == 90, "L2 is left alone, got %u", st.l2);
+    CHECK(light.r2 == 0, "a light touch is also dropped, got %u", light.r2);
+}
+
+static void test_remap_init_offRule_comesBackAfterRestart(void)
+{
+    /* arrange */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "r2=none,cross=circle");
+
+    /* act */
+    remap_init(RULES_FILE);
+
+    /* assert */
+    char json[512];
+    remap_json(json, sizeof json);
+    CHECK(strstr(json, "r2=none"), "the page sees the button as off: %s", json);
+    CHECK(mapped(PAD_BTN_R2 | PAD_BTN_CROSS) == PAD_BTN_CIRCLE, "R2 is still off after a restart");
+}
+
 static void test_remap_apply_sticksAndRest_notTouched(void)
 {
     /* arrange */
@@ -214,6 +250,9 @@ static void test_remap_set_badText_changesNothing(void)
         "cross+circle+square+triangle=l1",
         "cross=circle,circle=square,square=triangle,triangle=l1,l1=r1,r1=l2,l2=r2,r2=l3,l3=r3",
         "cross=circle=square",
+        "ps=none",              /* PS can not be turned off either */
+        "none=cross",
+        "cross=nonee",
     };
     fresh();
     remap_set(DS4_VID, DS4_PID, "cross=circle");
@@ -305,6 +344,8 @@ int main(void)
     test_remap_apply_triggerToButton_leavesTheAxis();
     test_remap_apply_buttonToTrigger_pressesItFully();
     test_remap_apply_swapTriggers_carriesTravel();
+    test_remap_apply_triggerOff_dropsButtonAndAxis();
+    test_remap_init_offRule_comesBackAfterRestart();
     test_remap_apply_sticksAndRest_notTouched();
     test_remap_set_badText_changesNothing();
     test_remap_set_empty_clearsAndTurnsOff();

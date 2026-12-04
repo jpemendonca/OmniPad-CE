@@ -113,6 +113,7 @@
     .map-msg { font-size: 13px; color: var(--muted); }
     .map-msg.warn { color: var(--warn); }
     .map-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+    .map-off { align-self: flex-end; font-size: 12px; padding: 2px 4px; border: 0; color: var(--muted); text-decoration: underline; }
     .map-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
     .pad .hit { fill: transparent; pointer-events: none; }
     .pad-wrap.mapping .pad .hit { pointer-events: all; cursor: pointer; }
@@ -553,6 +554,7 @@
         mapPress: (b, n) => `Aperte no controle o que vai virar ${b}… ${n} s`, mapSaved: (a, b) => `Salvo: ${a} agora vira ${b}.`,
         mapBack: b => `${b} voltou ao padrão.`, mapTimeout: 'Tempo esgotado, nada mudou. Clique no botão de novo.', mapPs: 'O PS não pode virar outro botão. Aperte outro.',
         mapMany: 'Aperte no máximo 3 botões juntos.', mapBad: 'Essa troca não foi salva: são no máximo 8 trocas por controle.', mapLost: 'Sem resposta do PS5, a troca não foi salva.',
+        mapOffLink: 'Desligar um botão', mapOff: 'Desligado', mapOffPress: n => `Aperte no controle o botão que vai ser desligado… ${n} s`, mapOffSaved: a => `Salvo: ${a} agora está desligado.`,
         mapDefault: 'Voltar ao padrão', mapReset: 'Restaurar tudo ao padrão', mapScope: 'Vale para este modelo de controle e fica salvo.', dpad: 'Direcional',
         hintFree: 'Conecte um controle por USB ou dongle pra testar aqui.',
         hintWait: 'Aperte qualquer botão pra começar.',
@@ -615,6 +617,7 @@
         mapPress: (b, n) => `Press on the controller what becomes ${b}… ${n} s`, mapSaved: (a, b) => `Saved: ${a} now becomes ${b}.`,
         mapBack: b => `${b} is back to default.`, mapTimeout: 'Time is up, nothing changed. Click the button again.', mapPs: 'PS cannot become another button. Press a different one.',
         mapMany: 'Press at most 3 buttons together.', mapBad: 'That was not saved: each controller can have at most 8 changes.', mapLost: 'No answer from the PS5, the change was not saved.',
+        mapOffLink: 'Turn a button off', mapOff: 'Off', mapOffPress: n => `Press on the controller the button to turn off… ${n} s`, mapOffSaved: a => `Saved: ${a} is now off.`,
         mapDefault: 'Back to default', mapReset: 'Restore everything to default', mapScope: 'This applies to this controller model and stays saved.', dpad: 'D-pad',
         hintFree: 'Plug in a controller over USB or a dongle to test it here.',
         hintWait: 'Press any button to start.',
@@ -677,6 +680,7 @@
         mapPress: (b, n) => `Pulsa en el mando lo que será ${b}… ${n} s`, mapSaved: (a, b) => `Guardado: ${a} ahora es ${b}.`,
         mapBack: b => `${b} ha vuelto a su valor predeterminado.`, mapTimeout: 'Se acabó el tiempo, nada ha cambiado. Haz clic en el botón otra vez.', mapPs: 'PS no puede ser otro botón. Pulsa uno distinto.',
         mapMany: 'Pulsa como máximo 3 botones a la vez.', mapBad: 'No se ha guardado: cada mando admite como máximo 8 cambios.', mapLost: 'Sin respuesta de la PS5, el cambio no se ha guardado.',
+        mapOffLink: 'Desactivar un botón', mapOff: 'Desactivado', mapOffPress: n => `Pulsa en el mando el botón que quieres desactivar… ${n} s`, mapOffSaved: a => `Guardado: ${a} ahora está desactivado.`,
         mapDefault: 'Volver al predeterminado', mapReset: 'Restaurar todo', mapScope: 'Se aplica a este modelo de mando y queda guardado.', dpad: 'Cruceta',
         hintFree: 'Conecta un mando por USB o dongle para probarlo aquí.',
         hintWait: 'Pulsa cualquier botón para empezar.',
@@ -739,6 +743,7 @@
         mapPress: (b, n) => `Appuyez sur la manette sur ce qui deviendra ${b}… ${n} s`, mapSaved: (a, b) => `Enregistré : ${a} devient ${b}.`,
         mapBack: b => `${b} est revenu par défaut.`, mapTimeout: 'Temps écoulé, rien n’a changé. Cliquez à nouveau sur le bouton.', mapPs: 'PS ne peut pas devenir un autre bouton. Appuyez sur un autre.',
         mapMany: 'Appuyez sur 3 boutons au maximum ensemble.', mapBad: 'Non enregistré : chaque manette accepte 8 changements au maximum.', mapLost: 'Pas de réponse de la PS5, le changement n’a pas été enregistré.',
+        mapOffLink: 'Désactiver un bouton', mapOff: 'Désactivé', mapOffPress: n => `Appuyez sur la manette sur le bouton à désactiver… ${n} s`, mapOffSaved: a => `Enregistré : ${a} est désactivé.`,
         mapDefault: 'Revenir par défaut', mapReset: 'Tout restaurer', mapScope: 'S’applique à ce modèle de manette et reste enregistré.', dpad: 'Croix',
         hintFree: 'Branchez une manette en USB ou par dongle pour la tester ici.',
         hintWait: 'Appuyez sur un bouton pour commencer.',
@@ -801,6 +806,7 @@
         mapPress: (b, n) => `Drücke am Controller, was ${b} werden soll… ${n} s`, mapSaved: (a, b) => `Gespeichert: ${a} ist jetzt ${b}.`,
         mapBack: b => `${b} ist wieder auf Standard.`, mapTimeout: 'Zeit abgelaufen, nichts geändert. Klicke die Taste noch einmal an.', mapPs: 'PS kann keine andere Taste werden. Drücke eine andere.',
         mapMany: 'Drücke höchstens 3 Tasten gleichzeitig.', mapBad: 'Nicht gespeichert: Pro Controller sind höchstens 8 Änderungen möglich.', mapLost: 'Keine Antwort von der PS5, die Änderung wurde nicht gespeichert.',
+        mapOffLink: 'Eine Taste abschalten', mapOff: 'Aus', mapOffPress: n => `Drücke am Controller die Taste, die aus sein soll… ${n} s`, mapOffSaved: a => `Gespeichert: ${a} ist jetzt aus.`,
         mapDefault: 'Auf Standard zurück', mapReset: 'Alles zurücksetzen', mapScope: 'Gilt für dieses Controller-Modell und bleibt gespeichert.', dpad: 'Steuerkreuz',
         hintFree: 'Schließe einen Controller per USB oder Dongle an, um ihn hier zu testen.',
         hintWait: 'Drücke eine beliebige Taste, um zu beginnen.',
@@ -863,6 +869,7 @@
         mapPress: (b, n) => `Нажмите на контроллере то, что станет ${b}… ${n} с`, mapSaved: (a, b) => `Сохранено: ${a} теперь ${b}.`,
         mapBack: b => `${b}: возвращено по умолчанию.`, mapTimeout: 'Время вышло, ничего не изменилось. Нажмите на кнопку ещё раз.', mapPs: 'PS нельзя сделать другой кнопкой. Нажмите другую.',
         mapMany: 'Нажимайте не больше 3 кнопок одновременно.', mapBad: 'Не сохранено: на контроллер можно не больше 8 замен.', mapLost: 'PS5 не отвечает, замена не сохранена.',
+        mapOffLink: 'Отключить кнопку', mapOff: 'Отключено', mapOffPress: n => `Нажмите на контроллере кнопку, которую нужно отключить… ${n} с`, mapOffSaved: a => `Сохранено: ${a} теперь отключена.`,
         mapDefault: 'Вернуть по умолчанию', mapReset: 'Сбросить всё', mapScope: 'Действует для этой модели контроллера и сохраняется.', dpad: 'Крестовина',
         hintFree: 'Подключите контроллер по USB или через донгл, чтобы проверить его здесь.',
         hintWait: 'Нажмите любую кнопку, чтобы начать.',
@@ -925,6 +932,7 @@
         mapPress: (b, n) => `${b} にするボタンをコントローラーで押してください… ${n} 秒`, mapSaved: (a, b) => `保存しました: ${a} は ${b} になります。`,
         mapBack: b => `${b} を標準に戻しました。`, mapTimeout: '時間切れです。変更はありません。もう一度ボタンをクリックしてください。', mapPs: 'PSボタンは他のボタンにできません。別のボタンを押してください。',
         mapMany: '同時に押せるのは3つまでです。', mapBad: '保存できません: 変更はコントローラーごとに8つまでです。', mapLost: 'PS5から応答がなく、保存できませんでした。',
+        mapOffLink: 'ボタンを無効にする', mapOff: '無効', mapOffPress: n => `無効にするボタンをコントローラーで押してください… ${n} 秒`, mapOffSaved: a => `保存しました: ${a} は無効になりました。`,
         mapDefault: '標準に戻す', mapReset: 'すべて標準に戻す', mapScope: 'このコントローラーの機種に適用され、保存されます。', dpad: '方向キー',
         hintFree: 'USBまたはドングルでコントローラーを接続すると、ここでテストできます。',
         hintWait: 'いずれかのボタンを押すと始まります。',
@@ -1109,8 +1117,9 @@
       cross: 14, circle: 13, square: 15, triangle: 12, l1: 10, r1: 11, l2: 8, r2: 9, l3: 1, r3: 2,
       options: 3, create: 0, touchpad: 20, ps: 16, up: 4, down: 6, left: 7, right: 5,
     };
+    const MAP_OFF = 'none';   // a rule's target that turns its button off (issue 20)
     const MAP_SECONDS = 10, MAP_PS_WARN_MS = 2500, MAP_MAX_COMBO = 3, PS_BIT = 1 << REMAP_BITS.ps;
-    function remapLabel(b) { return REMAP_NAMES[b] || `${T.dpad} ${REMAP_DPAD[b] || b}`; }
+    function remapLabel(b) { return b === MAP_OFF ? T.mapOff : REMAP_NAMES[b] || `${T.dpad} ${REMAP_DPAD[b] || b}`; }
     function remapKey(s) { return `${s.vid}:${s.pid}`; }
     function remapSplit(text) { return text ? text.split(',') : []; }
     function comboLabel(from) { return from.split('+').map(remapLabel).join(' + '); }
@@ -1187,7 +1196,13 @@
       setMapHover(mapHover);
       const box = $('mapList');
       box.innerHTML = '';
-      if (!mapOn || !rules.length) return;
+      if (!mapOn) return;
+      /* Turning a button off is for a worn pad (issue 20): a small link, only while mapping */
+      const off = document.createElement('button');
+      off.type = 'button'; off.className = 'ghost map-off'; off.textContent = T.mapOffLink;
+      off.addEventListener('click', () => { mapAsk(MAP_OFF); refreshRemap(); });
+      box.appendChild(off);
+      if (!rules.length) return;
       rules.forEach(rule => {
         const [from, to] = rule.split('=');
         const row = document.createElement('div');
@@ -1196,7 +1211,7 @@
         text.textContent = `${remapLabel(to)} ← ${comboLabel(from)}`;
         const del = document.createElement('button');
         del.type = 'button'; del.className = 'ghost'; del.textContent = T.mapDefault;
-        del.addEventListener('click', () => saveRemap(s, rules.filter(r => r !== rule), T.mapBack(remapLabel(to))));
+        del.addEventListener('click', () => saveRemap(s, rules.filter(r => r !== rule), T.mapBack(remapLabel(to === MAP_OFF ? from : to))));
         row.append(text, del);
         box.appendChild(row);
       });
@@ -1249,7 +1264,7 @@
       } else if (now < mapPsUntil) {
         mapSay(T.mapPs, true);
       } else {
-        mapSay(T.mapPress(remapLabel(mapWait), left));
+        mapSay(mapWait === MAP_OFF ? T.mapOffPress(left) : T.mapPress(remapLabel(mapWait), left));
       }
       refreshRemap();
     }
@@ -1283,7 +1298,8 @@
       if (names.length > MAP_MAX_COMBO) { mapSay(T.mapMany, true); return; }
       const from = names.join('+');
       const rules = remapSplit(remapRules[remapKey(s)])
-        .filter(r => r.split('=')[1] !== target && !sameCombo(r.split('=')[0], from));
+        .filter(r => (target === MAP_OFF || r.split('=')[1] !== target) && !sameCombo(r.split('=')[0], from));
+      if (target === MAP_OFF) { saveRemap(s, [...rules, `${from}=${MAP_OFF}`], T.mapOffSaved(comboLabel(from))); return; }
       if (from === target) { saveRemap(s, rules, T.mapBack(remapLabel(target))); return; }
       saveRemap(s, [...rules, `${from}=${target}`], T.mapSaved(comboLabel(from), remapLabel(target)));
     }

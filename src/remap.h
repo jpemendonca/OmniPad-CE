@@ -19,6 +19,7 @@ int  remap_active(void);
 void remap_apply(pad_state_t *st);
 
 /* Sets a model's rules, as "l3+r3=touchpad,create=square", and saves them; "" clears them.
+ * "r2=none" turns a button off.
  * Returns 0 and changes nothing if the text is not understood or there is no room. */
 int  remap_set(uint16_t vid, uint16_t pid, const char *rules);
 

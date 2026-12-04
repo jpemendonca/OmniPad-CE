@@ -60,7 +60,7 @@ No network service or account is needed. The firmware is embedded at build time.
 | `/data/anypad/omnipad.pid`, `/data/anypad/stop` | Single-instance control |
 | `/data/anypad/omnipad_bt.db` | Bluetooth link keys. It is not PR 18's `pads.db`, whose keys belong to the internal radio. |
 | `/data/anypad/maps/` | Per-pad Bluetooth profile settings |
-| `/data/anypad/remap.txt` | Button rules per controller model, one `vvvv:pppp a+b=c,d=e` per line |
+| `/data/anypad/remap.txt` | Button rules per controller model, one `vvvv:pppp a+b=c,d=e` per line; `a=none` turns a off |
 | `/user/app/OMNP00001/sce_sys/` | Media tab tile: `param.json` (category 65536, `deeplinkUri` `http://127.0.0.1:8105/start`) and `icon0.png` |
 
 ## Contracts

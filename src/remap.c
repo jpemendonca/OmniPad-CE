@@ -9,6 +9,7 @@
 
 #define MAX_COMBO 3
 #define RULES_TEXT 384   /* room for REMAP_MAX_RULES of the longest rule */
+#define OFF_NAME   "none" /* a rule's target that turns its source off */
 
 typedef struct {
     uint32_t from, to;
@@ -46,22 +47,26 @@ static uint32_t button_by_name(const char *s, size_t n)
 
 static const char *button_name(uint32_t bit)
 {
+    if (bit == 0) return OFF_NAME;
     for (size_t i = 0; i < NBUTTONS; i++) if (k_buttons[i].bit == bit) return k_buttons[i].name;
     return "?";
 }
 
-/* Reads "a+b=c". PS is refused as a source: it is how a user reaches the profile screen, and a
- * rule must never be able to take it away. */
+/* Reads "a+b=c". "a=none" turns a off, for a pad whose worn trigger presses itself (issue 20).
+ * PS is refused as a source: it is how a user reaches the profile screen, and a rule must never
+ * be able to take it away. */
 static int parse_rule(const char *s, size_t n, rule_t *r)
 {
     const char *eq = memchr(s, '=', n);
     const char *p = s;
 
     if (!eq) return 0;
-    r->to = button_by_name(eq + 1, (size_t)(s + n - eq - 1));
+    size_t to_len = (size_t)(s + n - eq - 1);
+    int off = to_len == strlen(OFF_NAME) && strncmp(eq + 1, OFF_NAME, to_len) == 0;
+    r->to = off ? 0 : button_by_name(eq + 1, to_len);
     r->from = 0;
     r->nfrom = 0;
-    if (!r->to) return 0;
+    if (!r->to && !off) return 0;
     while (p < eq) {
         const char *plus = memchr(p, '+', (size_t)(eq - p));
         const char *end = plus ? plus : eq;
