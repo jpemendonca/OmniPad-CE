@@ -86,8 +86,7 @@ static int g_matches = 0;
 static uint64_t g_match_dev = 0;
 static int g_klog_handle = -1;
 static int g_log_fd = -1;
-static int g_log_is_dev = 0;
-static int g_server_silent = 0;  /* the klog server sent nothing while a pad was added */
+static int g_dev_fd = -1;        /* /dev/klog, held from start-up to shutdown once it opens */
 static char g_line[LINE_MAX_LEN];
 static size_t g_line_len = 0;
 
@@ -274,21 +273,30 @@ static int scan_vpad_handle(int32_t user_id, int slot)
     return -1;
 }
 
+/* /dev/klog takes one reader. Another payload that opens it between two pads (ps5debug-NG's
+ * logger, issue 22) left the next pad with no device id, and the klog server it puts on port 3232
+ * can send nothing. Held for the whole session, the next pad never has to win it back. */
+static int hold_dev_klog(void)
+{
+    if (g_dev_fd >= 0) return g_dev_fd;
+    g_dev_fd = open("/dev/klog", O_RDONLY | O_NONBLOCK);
+    if (g_dev_fd >= 0) log_line("vpad: holding /dev/klog for the session");
+    return g_dev_fd;
+}
+
+static void release_dev_klog(void)
+{
+    if (g_dev_fd < 0) return;
+    close(g_dev_fd);
+    g_dev_fd = -1;
+}
+
 static int open_kernel_log(void)
 {
-    /* The klog server can accept the connection and then send nothing, and the pad gets no handle
-     * (issue 22). /dev/klog then goes first, if no other program holds it. */
-    if (g_server_silent) {
-        int dev = open("/dev/klog", O_RDONLY | O_NONBLOCK);
-        if (dev >= 0) {
-            g_log_is_dev = 1;
-            log_line("vpad: reading the kernel log from /dev/klog (the klog server was silent)");
-            return dev;
-        }
-        log_line("vpad: the klog server was silent and /dev/klog did not open (errno=%d)", errno);
-    }
+    if (hold_dev_klog() >= 0) return g_dev_fd;
+    int dev_errno = errno;
 
-    /* Try local klog server (port 3232, kstuff-1.13) first */
+    /* Another program holds /dev/klog: the local klog server (port 3232, kstuff-1.13) may serve it */
     int server_errno = 0;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) server_errno = errno;
@@ -300,7 +308,6 @@ static int open_kernel_log(void)
         sin.sin_addr.s_addr = inet_addr("127.0.0.1");
         if (connect(fd, (struct sockaddr *)&sin, sizeof(sin)) == 0) {
             fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-            g_log_is_dev = 0;
             log_line("vpad: reading the kernel log from the klog server (port 3232)");
             return fd;
         }
@@ -308,17 +315,8 @@ static int open_kernel_log(void)
         close(fd);
     }
 
-    /* Fallback directly to FreeBSD /dev/klog */
-    fd = open("/dev/klog", O_RDONLY | O_NONBLOCK);
-    if (fd >= 0) {
-        g_log_is_dev = 1;
-        log_line("vpad: reading the kernel log from /dev/klog");
-        return fd;
-    }
-
     /* EBUSY: /dev/klog has one reader, and another payload or log viewer had it. Without the kernel
      * log no device id is found, and on the profile screen the slot fails (report DFCE). */
-    int dev_errno = errno;
     log_line("vpad: unable to open the klog server (errno=%d) or /dev/klog (errno=%d)%s", server_errno, dev_errno,
              dev_errno == EBUSY ? ": another program is reading the kernel log" : "");
     return -1;
@@ -326,10 +324,8 @@ static int open_kernel_log(void)
 
 static void close_kernel_log(void)
 {
-    if (g_log_fd >= 0) {
-        close(g_log_fd);
-        g_log_fd = -1;
-    }
+    if (g_log_fd >= 0 && g_log_fd != g_dev_fd) close(g_log_fd);
+    g_log_fd = -1;
     g_line_len = 0;
 }
 
@@ -437,6 +433,10 @@ int vpad_init(void)
     purge_all_virtual_pads();
 #endif
 
+    if (hold_dev_klog() < 0)
+        log_line("vpad: /dev/klog did not open (errno=%d)%s", errno,
+                 errno == EBUSY ? ": another program is reading the kernel log" : "");
+
     g_active_user = get_user_id_for_slot(0);
     log_line("vpad: initialized successfully, default user 0x%08x", (unsigned)g_active_user);
     g_ready = 1;
@@ -509,7 +509,14 @@ static void start_identification(int slot)
     if (g_log_fd >= 0) {
         /* Drain klog backlog before adding device */
         char drain[1024];
-        while (read(g_log_fd, drain, sizeof(drain)) > 0);
+        ssize_t n;
+        while ((n = read(g_log_fd, drain, sizeof(drain))) > 0);
+        /* A held /dev/klog that stopped answering is opened again rather than read in vain */
+        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && g_log_fd == g_dev_fd) {
+            log_line("vpad: /dev/klog failed (errno=%d), opening it again", errno);
+            release_dev_klog();
+            g_log_fd = open_kernel_log();
+        }
         g_line_len = 0;
     } else {
         log_line("vpad: slot %d warning: klog unavailable, proceeding directly", slot);
@@ -593,7 +600,6 @@ static void finish_identification(long now)
     if (g_matches == 1 && now - g_t_match < T_AMBIGUITY && now - g_t_add < T_IDENTIFY) return;
 
     g_pending = -1;
-    if (!g_log_is_dev) g_server_silent = g_klog_lines == 0;
     close_kernel_log();
 
     if (g_matches == 1) {
@@ -1024,6 +1030,7 @@ void vpad_cleanup_all(void)
         vpad_remove(i);
     }
     restore_privileges();
+    release_dev_klog();
     g_ready = 0;
 }
 
