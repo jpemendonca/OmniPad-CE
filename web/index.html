@@ -56,8 +56,10 @@
       --pad-label: #7a8496;
       --log-bg: #f8fafc;
       --log-text: #1e293b;
+      --love: #db2777;
     }
     [data-theme="dark"] {
+      --love: #f472b6;
       --bg: #080b12;
       --panel: #111827;
       --panel-2: #0d1320;
@@ -295,6 +297,32 @@
     footer { margin-top: 20px; color: var(--faint); font-size: 12px; text-align: center; }
     footer a { color: var(--muted); }
 
+    /* Support the project: header button, footer line and the window with LivePix and Ko-fi */
+    .support-btn { color: var(--love); border-color: color-mix(in srgb, var(--love) 45%, transparent); background: color-mix(in srgb, var(--love) 10%, transparent); }
+    .support-btn:hover { border-color: var(--love); }
+    footer .support-foot { display: block; margin: 0 auto 8px; min-height: 0; padding: 4px 10px; border: 0; background: transparent; color: var(--love); font-size: 13px; }
+    footer .support-foot:hover { text-decoration: underline; }
+    .sup-back { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 14, 0.6); }
+    .sup-back.show { display: flex; }
+    .sup { width: 100%; max-width: 600px; max-height: 92vh; overflow: auto; padding: 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.4); }
+    .sup h2 { font-size: 18px; margin-bottom: 8px; }
+    .sup p { color: var(--muted); }
+    .sup-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .support-way { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+    .support-way b { font-size: 16px; }
+    .support-way .hint { font-size: 13px; color: var(--muted); }
+    .support-way .qr { width: 160px; height: 160px; margin: 6px 0; padding: 6px; border-radius: 10px; background: #fff; }
+    .support-way .qr svg { display: block; width: 100%; height: 100%; }
+    .support-way .addr { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
+    .support-way a.open { display: inline-block; margin-top: 4px; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+    .sup .actions { justify-content: flex-end; }
+    html.tv .sup { max-width: 760px; }
+    html.tv .sup h2 { font-size: 24px; }
+    html.tv .sup p, html.tv .support-way .hint { font-size: 18px; }
+    html.tv .support-way b { font-size: 20px; }
+    html.tv .support-way .qr { width: 230px; height: 230px; }
+    html.tv .support-way .addr { font-size: 15px; }
+
     @media (max-width: 860px) {
       .main { grid-template-columns: 1fr; }
     }
@@ -309,6 +337,8 @@
       .stickbox svg { width: 72px; height: 72px; }
       .trig { grid-template-columns: 22px 1fr 30px; gap: 6px; }
       pre.log { height: 260px; }
+      .sup-ways { grid-template-columns: 1fr; }
+      .support-btn .sup-lbl { display: none; }
     }
   </style>
 </head>
@@ -320,6 +350,7 @@
         <span class="ver" id="ver">—</span>
       </div>
       <div class="hdr-right">
+        <button type="button" class="hdr-btn support-btn" id="btnSupport"><span aria-hidden="true">♥</span> <span class="sup-lbl" id="supportLbl"></span></button>
         <button type="button" class="hdr-btn" id="btnDiag"></button>
         <span class="link"><span class="led" id="linkLed"></span><span id="linkText"></span></span>
         <div class="seg" role="group" id="themeSeg">
@@ -494,7 +525,16 @@
       <button type="button" id="btnStop" class="danger"></button>
     </div>
 
-    <footer><span id="foot"></span> · <a href="/api/log" target="_blank" rel="noopener" id="rawLog"></a></footer>
+    <div class="sup-back" id="supBack">
+      <div class="sup" role="dialog" aria-modal="true" aria-labelledby="supTitle">
+        <h2 id="supTitle"></h2>
+        <p id="supText"></p>
+        <div class="sup-ways" id="supWays"></div>
+        <div class="actions"><button type="button" id="btnSupClose"></button></div>
+      </div>
+    </div>
+
+    <footer><button type="button" class="support-foot" id="supportFoot"></button><span id="foot"></span> · <a href="/api/log" target="_blank" rel="noopener" id="rawLog"></a></footer>
   </div>
 
   <script>
@@ -553,6 +593,9 @@
         reportFail: 'Não deu para enviar. Se o PS5 estiver sem internet, abra este painel no celular, na mesma rede, e envie de lá. Ou use Copiar diagnóstico e abra uma issue no projeto no GitHub.',
         reportPrivacy: 'Endereços MAC são cortados antes de salvar, e o relatório é apagado em 90 dias.',
         reportLogSize: (kb) => `Log: ${kb} KB. Aqui aparece o final.`,
+        supportBtn: 'Apoiar', supportT: 'Curtiu o projeto? Apoie meu trabalho',
+        supportText: 'O OmniPad é grátis. Qualquer valor ajuda a manter o projeto.', supportScan: 'Aponte a câmera do celular para um dos códigos.',
+        supportLivepix: 'Pix, do Brasil', supportKofi: 'Cartão ou PayPal, de qualquer país', supportOpen: (n) => `Abrir ${n}`, supportClose: 'Fechar',
         start: 'Primeiros passos',
         steps: [
           'Controle com fio ou dongle 2.4G: plugue numa porta USB do PS5.',
@@ -612,6 +655,9 @@
         reportFail: 'Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or use Copy diagnostics and open an issue on the project’s GitHub.',
         reportPrivacy: 'MAC addresses are cut before saving, and the report is deleted after 90 days.',
         reportLogSize: (kb) => `Log: ${kb} KB. The end is shown here.`,
+        supportBtn: 'Support', supportT: 'Like the project? Support my work',
+        supportText: 'OmniPad is free. Any amount helps keep the project going.', supportScan: 'Point your phone\'s camera at one of the codes.',
+        supportLivepix: 'Pix, from Brazil', supportKofi: 'Card or PayPal, from anywhere', supportOpen: (n) => `Open ${n}`, supportClose: 'Close',
         start: 'First steps',
         steps: [
           'Wired controller or 2.4G dongle: plug it into a PS5 USB port.',
@@ -671,6 +717,9 @@
         reportFail: 'No se pudo enviar. Si la PS5 no tiene internet, abre este panel en el móvil, en la misma red, y envíalo desde allí. O usa Copiar diagnóstico y abre un issue en el GitHub del proyecto.',
         reportPrivacy: 'Las direcciones MAC se recortan antes de guardar, y el informe se borra a los 90 días.',
         reportLogSize: (kb) => `Log: ${kb} KB. Aquí se ve el final.`,
+        supportBtn: 'Apoyar', supportT: '¿Te gusta el proyecto? Apoya mi trabajo',
+        supportText: 'OmniPad es gratis. Cualquier cantidad ayuda a mantener el proyecto.', supportScan: 'Apunta la cámara del móvil a uno de los códigos.',
+        supportLivepix: 'Pix, desde Brasil', supportKofi: 'Tarjeta o PayPal, desde cualquier país', supportOpen: (n) => `Abrir ${n}`, supportClose: 'Cerrar',
         start: 'Primeros pasos',
         steps: [
           'Mando con cable o dongle 2.4G: conéctalo a un puerto USB de la PS5.',
@@ -730,6 +779,9 @@
         reportFail: 'Envoi impossible. Si la PS5 n’a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez depuis celui-ci. Ou utilisez Copier le diagnostic et ouvrez une issue sur le GitHub du projet.',
         reportPrivacy: 'Les adresses MAC sont tronquées avant l’enregistrement, et le rapport est supprimé après 90 jours.',
         reportLogSize: (kb) => `Journal : ${kb} Ko. La fin est affichée ici.`,
+        supportBtn: 'Soutenir', supportT: 'Le projet vous plaît ? Soutenez mon travail',
+        supportText: 'OmniPad est gratuit. Chaque montant aide à faire vivre le projet.', supportScan: 'Pointez l\'appareil photo du téléphone vers l\'un des codes.',
+        supportLivepix: 'Pix, depuis le Brésil', supportKofi: 'Carte ou PayPal, depuis n\'importe quel pays', supportOpen: (n) => `Ouvrir ${n}`, supportClose: 'Fermer',
         start: 'Premiers pas',
         steps: [
           'Manette filaire ou dongle 2.4G : branchez-la sur un port USB de la PS5.',
@@ -789,6 +841,9 @@
         reportFail: 'Senden nicht möglich. Wenn die PS5 kein Internet hat, öffne diese Seite auf dem Handy im selben Netzwerk und sende von dort. Oder nutze Diagnose kopieren und eröffne ein Issue im GitHub des Projekts.',
         reportPrivacy: 'MAC-Adressen werden vor dem Speichern gekürzt, und der Bericht wird nach 90 Tagen gelöscht.',
         reportLogSize: (kb) => `Log: ${kb} KB. Hier siehst du das Ende.`,
+        supportBtn: 'Unterstützen', supportT: 'Gefällt dir das Projekt? Unterstütze meine Arbeit',
+        supportText: 'OmniPad ist kostenlos. Jeder Betrag hilft, das Projekt am Leben zu halten.', supportScan: 'Richte die Handykamera auf einen der Codes.',
+        supportLivepix: 'Pix, aus Brasilien', supportKofi: 'Karte oder PayPal, aus jedem Land', supportOpen: (n) => `${n} öffnen`, supportClose: 'Schließen',
         start: 'Erste Schritte',
         steps: [
           'Kabel-Controller oder 2.4G-Dongle: an einen USB-Anschluss der PS5 stecken.',
@@ -848,6 +903,9 @@
         reportFail: 'Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или нажмите «Копировать диагностику» и создайте issue на GitHub проекта.',
         reportPrivacy: 'MAC-адреса обрезаются перед сохранением, а отчёт удаляется через 90 дней.',
         reportLogSize: (kb) => `Журнал: ${kb} КБ. Здесь показан его конец.`,
+        supportBtn: 'Поддержать', supportT: 'Нравится проект? Поддержите мою работу',
+        supportText: 'OmniPad бесплатный. Любая сумма помогает развивать проект.', supportScan: 'Наведите камеру телефона на один из кодов.',
+        supportLivepix: 'Pix, из Бразилии', supportKofi: 'Карта или PayPal, из любой страны', supportOpen: (n) => `Открыть ${n}`, supportClose: 'Закрыть',
         start: 'Первые шаги',
         steps: [
           'Проводной контроллер или донгл 2.4G: подключите к USB-порту PS5.',
@@ -907,6 +965,9 @@
         reportFail: '送信できませんでした。PS5がインターネットに接続されていない場合は、同じネットワークのスマートフォンでこのページを開いて送信してください。または「診断をコピー」を使い、プロジェクトのGitHubでissueを作成してください。',
         reportPrivacy: 'MACアドレスは保存前に短縮され、レポートは90日後に削除されます。',
         reportLogSize: (kb) => `ログ：${kb} KB。ここには末尾を表示しています。`,
+        supportBtn: '支援する', supportT: 'このプロジェクトが気に入りましたか？活動を支援してください',
+        supportText: 'OmniPad は無料です。どんな金額でもプロジェクトの継続に役立ちます。', supportScan: 'スマートフォンのカメラでどちらかのコードを読み取ってください。',
+        supportLivepix: 'Pix（ブラジルから）', supportKofi: 'カードまたは PayPal（どの国からでも）', supportOpen: (n) => `${n} を開く`, supportClose: '閉じる',
         start: 'はじめに',
         steps: [
           '有線コントローラーまたは2.4Gドングル: PS5のUSBポートに接続します。',
@@ -980,6 +1041,9 @@
       remapShown = '';
       mapText = '';
       if (mapWait) mapCancel();
+      $('supportLbl').textContent = T.supportBtn; $('btnSupport').setAttribute('aria-label', T.supportBtn);
+      $('supportFoot').textContent = T.supportT; $('btnSupClose').textContent = T.supportClose;
+      if ($('supBack').classList.contains('show')) showSupport();
       $('btnDiag').textContent = T.diag; $('hDiag').textContent = T.hDiag; $('hStart').textContent = T.start;
       $('btnReport').textContent = T.report; $('hReport').textContent = T.hReport; $('reportNote').textContent = T.reportNote;
       $('reportMsgLbl').textContent = T.reportMsgLbl; $('reportMsg').placeholder = T.reportPh; $('reportPreview').textContent = T.reportPreview;
@@ -1688,6 +1752,201 @@
       if (ok) $('btnReportCopy').textContent = T.reportCopied;
     }
 
+    /* ---------- QR codes (byte mode, level M, versions 1 to 10), drawn here so nothing is fetched ---------- */
+    const QR_ECC_PER_BLOCK = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+    const QR_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+    function qrRawModules(v) {
+      let n = (16 * v + 128) * v + 64;
+      if (v >= 2) { const a = Math.floor(v / 7) + 2; n -= (25 * a - 10) * a - 55; if (v >= 7) n -= 36; }
+      return n;
+    }
+    function qrDataCodewords(v) { return Math.floor(qrRawModules(v) / 8) - QR_ECC_PER_BLOCK[v] * QR_BLOCKS[v]; }
+    function qrGfMul(x, y) {
+      let z = 0;
+      for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; }
+      return z & 0xff;
+    }
+    function qrRsDivisor(degree) {
+      const r = [];
+      for (let i = 0; i < degree - 1; i++) r.push(0);
+      r.push(1);
+      let root = 1;
+      for (let i = 0; i < degree; i++) {
+        for (let j = 0; j < r.length; j++) { r[j] = qrGfMul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; }
+        root = qrGfMul(root, 0x02);
+      }
+      return r;
+    }
+    function qrRsRemainder(data, div) {
+      const r = div.map(function () { return 0; });
+      data.forEach(function (b) {
+        const f = b ^ r.shift();
+        r.push(0);
+        div.forEach(function (c, i) { r[i] ^= qrGfMul(c, f); });
+      });
+      return r;
+    }
+    /* The modules of a QR code for text, true for dark, or null when it is too long */
+    function qrEncode(text) {
+      const bytes = Array.from(unescape(encodeURIComponent(text)), function (c) { return c.charCodeAt(0); });
+      let v = 1;
+      const countBits = function (ver) { return ver < 10 ? 8 : 16; };  /* the length field grows at version 10 */
+      while (v <= 10 && 4 + countBits(v) + bytes.length * 8 > qrDataCodewords(v) * 8) v++;
+      if (v > 10) return null;
+      const bits = [];
+      const put = function (val, len) { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      put(4, 4); put(bytes.length, countBits(v)); bytes.forEach(function (b) { put(b, 8); });
+      const cap = qrDataCodewords(v) * 8;
+      put(0, Math.min(4, cap - bits.length));
+      put(0, (8 - bits.length % 8) % 8);
+      for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) put(pad, 8);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+      /* Blocks with their error correction, interleaved */
+      const nb = QR_BLOCKS[v], ecl = QR_ECC_PER_BLOCK[v], raw = Math.floor(qrRawModules(v) / 8);
+      const shortLen = Math.floor(raw / nb), nShort = nb - raw % nb, div = qrRsDivisor(ecl), blocks = [];
+      for (let i = 0, k = 0; i < nb; i++) {
+        const dat = data.slice(k, k + shortLen - ecl + (i < nShort ? 0 : 1));
+        k += dat.length;
+        const ecc = qrRsRemainder(dat, div);
+        if (i < nShort) dat.push(0);
+        blocks.push(dat.concat(ecc));
+      }
+      const words = [];
+      for (let i = 0; i < blocks[0].length; i++)
+        blocks.forEach(function (b, j) { if (i !== shortLen - ecl || j >= nShort) words.push(b[i]); });
+      /* Fixed patterns */
+      const size = v * 4 + 17, m = [], fn = [];
+      for (let y = 0; y < size; y++) { m.push(new Array(size).fill(false)); fn.push(new Array(size).fill(false)); }
+      const set = function (x, y, dark) { m[y][x] = dark; fn[y][x] = true; };
+      for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+      const finder = function (cx, cy) {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+          if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+        }
+      };
+      finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+      if (v >= 2) {
+        const na = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (na * 2 - 2)) * 2, pos = [6];
+        for (let p = size - 7; pos.length < na; p -= step) pos.splice(1, 0, p);
+        pos.forEach(function (ax, i) {
+          pos.forEach(function (ay, j) {
+            if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) return;
+            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+          });
+        });
+      }
+      const format = function (mask, onlyDraw) {
+        const d = mask;  /* level M is 00 in the two high bits */
+        let r = d;
+        for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+        const b = ((d << 10) | r) ^ 0x5412, bit = function (i) { return ((b >>> i) & 1) !== 0; };
+        const draw = onlyDraw ? function (x, y, dk) { m[y][x] = dk; } : set;
+        for (let i = 0; i <= 5; i++) draw(8, i, bit(i));
+        draw(8, 7, bit(6)); draw(8, 8, bit(7)); draw(7, 8, bit(8));
+        for (let i = 9; i < 15; i++) draw(14 - i, 8, bit(i));
+        for (let i = 0; i < 8; i++) draw(size - 1 - i, 8, bit(i));
+        for (let i = 8; i < 15; i++) draw(8, size - 15 + i, bit(i));
+        draw(8, size - 8, true);
+      };
+      format(0, false);
+      if (v >= 7) {
+        let r = v;
+        for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25);
+        const b = (v << 12) | r;
+        for (let i = 0; i < 18; i++) {
+          const dk = ((b >>> i) & 1) !== 0, a = size - 11 + i % 3, c = Math.floor(i / 3);
+          set(a, c, dk); set(c, a, dk);
+        }
+      }
+      /* Data, in the zigzag order */
+      let n = 0;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert++) for (let j = 0; j < 2; j++) {
+          const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+          if (!fn[y][x] && n < words.length * 8) { m[y][x] = ((words[n >>> 3] >>> (7 - (n & 7))) & 1) !== 0; n++; }
+        }
+      }
+      const masks = [
+        function (x, y) { return (x + y) % 2 === 0; }, function (x, y) { return y % 2 === 0; },
+        function (x) { return x % 3 === 0; }, function (x, y) { return (x + y) % 3 === 0; },
+        function (x, y) { return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; },
+        function (x, y) { return x * y % 2 + x * y % 3 === 0; },
+        function (x, y) { return (x * y % 2 + x * y % 3) % 2 === 0; },
+        function (x, y) { return ((x + y) % 2 + x * y % 3) % 2 === 0; },
+      ];
+      const apply = function (k) {
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && masks[k](x, y)) m[y][x] = !m[y][x];
+      };
+      /* The mask with the fewest long runs and 2x2 blocks, and the best dark/light balance */
+      const penalty = function () {
+        let p = 0, dark = 0;
+        for (let a = 0; a < size; a++) {
+          let rx = 1, ry = 1;
+          for (let b = 0; b < size; b++) {
+            if (m[a][b]) dark++;
+            if (b > 0) {
+              if (m[a][b] === m[a][b - 1]) { rx++; if (rx === 5) p += 3; else if (rx > 5) p++; } else rx = 1;
+              if (m[b][a] === m[b - 1][a]) { ry++; if (ry === 5) p += 3; else if (ry > 5) p++; } else ry = 1;
+            }
+            if (a > 0 && b > 0 && m[a][b] === m[a - 1][b] && m[a][b] === m[a][b - 1] && m[a][b] === m[a - 1][b - 1]) p += 3;
+          }
+        }
+        return p + Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+      };
+      let best = 0, bestP = Infinity;
+      for (let k = 0; k < 8; k++) {
+        apply(k); format(k, true);
+        const p = penalty();
+        if (p < bestP) { bestP = p; best = k; }
+        apply(k);
+      }
+      apply(best); format(best, true);
+      return m;
+    }
+    function qrSvg(text) {
+      const m = qrEncode(text);
+      if (!m) return "";
+      const n = m.length, q = 4;
+      let d = "";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) d += "M" + (x + q) + " " + (y + q) + "h1v1h-1z";
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (n + 2 * q) + " " + (n + 2 * q) +
+        '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+    }
+
+    /* ---------- ways to support the project ---------- */
+    const SUPPORT = [
+      { id: 'Livepix', name: 'LivePix', url: 'https://livepix.gg/jpemendonca' },
+      { id: 'Kofi', name: 'Ko-fi', url: 'https://ko-fi.com/jpemendonca' }
+    ];
+    /* On the PS5 the phone does the paying: a link would only leave the page */
+    const ON_PS5 = document.documentElement.classList.contains('tv') || location.hostname === '127.0.0.1' || /PlayStation/.test(navigator.userAgent);
+    function showSupport() {
+      const box = $('supWays'), ways = lang === 'pt' ? SUPPORT : SUPPORT.slice().reverse();
+      box.innerHTML = '';
+      ways.forEach(w => {
+        const c = document.createElement('div'), qrBox = document.createElement('div');
+        c.className = 'support-way'; qrBox.className = 'qr';
+        qrBox.innerHTML = qrSvg(w.url);
+        const name = document.createElement('b'); name.textContent = w.name;
+        const hint = document.createElement('span'); hint.className = 'hint'; hint.textContent = T['support' + w.id];
+        const addr = document.createElement('span'); addr.className = 'addr'; addr.textContent = w.url.replace('https://', '');
+        c.append(name, hint, qrBox, addr);
+        if (!ON_PS5) {
+          const a = document.createElement('a');
+          a.className = 'open'; a.href = w.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = T.supportOpen(w.name);
+          c.appendChild(a);
+        }
+        box.appendChild(c);
+      });
+      $('supTitle').textContent = T.supportT;
+      $('supText').textContent = T.supportText + (ON_PS5 ? ' ' + T.supportScan : '');
+      $('supBack').classList.add('show');
+    }
+    function hideSupport() { $('supBack').classList.remove('show'); }
+
     /* ---------- actions ---------- */
     async function post(path) {
       try { await fetch(path, { method: 'POST' }); } catch (e) { /* surfaced by the link indicator */ }
@@ -1712,6 +1971,10 @@
         if (last) renderBt(last.bt);
       });
       $('btnBtForget').addEventListener('click', () => { if (confirm(T.confirmForget)) post('/api/bt_forget'); });
+      $('btnSupport').addEventListener('click', showSupport);
+      $('supportFoot').addEventListener('click', showSupport);
+      $('btnSupClose').addEventListener('click', hideSupport);
+      $('supBack').addEventListener('click', e => { if (e.target === $('supBack')) hideSupport(); });
       $('btnDiag').addEventListener('click', copyDiag);
       $('btnReport').addEventListener('click', openReport);
       $('btnReportClose').addEventListener('click', () => $('reportBox').classList.remove('show'));
@@ -1730,6 +1993,7 @@
       });
       pad.addEventListener('pointerleave', () => setMapHover(''));
       document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && $('supBack').classList.contains('show')) { hideSupport(); return; }
         if (e.key === 'Escape' && mapWait) { mapCancel(); mapSay(''); refreshRemap(); }
       });
       $('logFilter').addEventListener('input', renderLog);
