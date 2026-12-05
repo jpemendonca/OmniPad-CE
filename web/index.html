@@ -206,6 +206,15 @@
     .stickbox .ring { fill: var(--panel-2); stroke: var(--line-strong); stroke-width: 1.5; }
     .stickbox .cross { stroke: var(--line-strong); stroke-width: 1; }
     .stickbox .dot { fill: var(--accent); }
+    .stickbox .dot.rest { fill: var(--faint); }
+    .stickbox .dz { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 2.5; }
+    .stickinfo { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+    .dzctl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--muted); }
+    .dzctl .dzlbl { font-weight: 600; }
+    .dzctl output { font-family: var(--mono); font-weight: 600; color: var(--faint); text-align: right; }
+    .dzctl.on output { color: var(--accent-text); }
+    .dzctl input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .dz-note { font-size: 12px; color: var(--faint); margin-top: 8px; line-height: 1.45; }
     .kv { font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.7; }
     .kv b { color: var(--text); font-weight: 600; }
     .bar { height: 10px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
@@ -283,6 +292,9 @@
     html.tv .report-code-text { font-size: 48px; }
     html.tv .report-code-hint { font-size: 18px; }
     html.tv .brand h1 { font-size: 28px; }
+    html.tv .dzctl { font-size: 16px; gap: 6px 10px; }
+    html.tv .dzctl input { height: 30px; }
+    html.tv .dz-note { font-size: 15px; }
     html.tv .status .st-main { font-size: 20px; }
     html.tv .pill { font-size: 15px; padding: 6px 12px; }
     html.tv .panel h2 { font-size: 15px; }
@@ -460,16 +472,23 @@
 
         <div class="readouts">
           <div class="stickbox">
-            <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-l" cx="42" cy="42" r="5"/></svg>
-            <div class="kv"><span id="lblLS"></span><br>X <b id="v-lx">128</b> Y <b id="v-ly">128</b></div>
+            <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><circle class="dz" id="dz-l" cx="42" cy="42" r="0"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-l" cx="42" cy="42" r="5"/></svg>
+            <div class="stickinfo">
+              <div class="kv"><span id="lblLS"></span><br>X <b id="v-lx">128</b> Y <b id="v-ly">128</b></div>
+              <label class="dzctl" id="dzBoxL"><span class="dzlbl" id="lblDzL"></span><output id="vDzL"></output><input type="range" id="dzL" min="0" max="90" step="1" value="0"></label>
+            </div>
           </div>
           <div class="stickbox">
-            <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-r" cx="42" cy="42" r="5"/></svg>
-            <div class="kv"><span id="lblRS"></span><br>X <b id="v-rx">128</b> Y <b id="v-ry">128</b></div>
+            <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><circle class="dz" id="dz-r" cx="42" cy="42" r="0"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-r" cx="42" cy="42" r="5"/></svg>
+            <div class="stickinfo">
+              <div class="kv"><span id="lblRS"></span><br>X <b id="v-rx">128</b> Y <b id="v-ry">128</b></div>
+              <label class="dzctl" id="dzBoxR"><span class="dzlbl" id="lblDzR"></span><output id="vDzR"></output><input type="range" id="dzR" min="0" max="90" step="1" value="0"></label>
+            </div>
           </div>
           <div class="trig"><span>L2</span><div class="bar"><i id="b-l2"></i></div><b id="v-l2">0</b></div>
           <div class="trig"><span>R2</span><div class="bar"><i id="b-r2"></i></div><b id="v-r2">0</b></div>
         </div>
+        <div class="dz-note" id="dzNote"></div>
         <div class="chips" id="chips" aria-live="polite"></div>
         <div class="map-list" id="mapList"></div>
       </section>
@@ -556,7 +575,8 @@
         mapDefault: 'Voltar ao padrão', mapReset: 'Restaurar tudo ao padrão', mapScope: 'Vale para este modelo de controle e fica salvo.', dpad: 'Direcional',
         hintFree: 'Conecte um controle por USB ou dongle pra testar aqui.',
         hintWait: 'Aperte qualquer botão pra começar.',
-        ls: 'Analógico esq.', rs: 'Analógico dir.', none: 'Nenhum botão apertado',
+        ls: 'Analógico esq.', rs: 'Analógico dir.',
+        dz: 'Zona morta', dzOff: 'Desligada', dzNote: 'Zona morta: para um analógico com drift. O movimento dentro do anel é ignorado, e o resto ainda vai até o fim. Fica salva para este modelo de controle.', none: 'Nenhum botão apertado',
         kRate: 'Relatórios/s', kAge: 'Último relatório', kInj: 'Injeções/s', kUp: 'Conectado há',
         kConn: 'Conexão', kState: 'Estado no PS5', kBat: 'Bateria', batUnknown: 'não informa', batCharging: 'carregando',
         ago: 'atrás', never: 'nunca',
@@ -618,7 +638,8 @@
         mapDefault: 'Back to default', mapReset: 'Restore everything to default', mapScope: 'This applies to this controller model and stays saved.', dpad: 'D-pad',
         hintFree: 'Plug in a controller over USB or a dongle to test it here.',
         hintWait: 'Press any button to start.',
-        ls: 'Left stick', rs: 'Right stick', none: 'No button pressed',
+        ls: 'Left stick', rs: 'Right stick',
+        dz: 'Dead zone', dzOff: 'Off', dzNote: 'Dead zone: for a stick that drifts. Movement inside the ring is ignored, and the rest still reaches the full range. Saved for this controller model.', none: 'No button pressed',
         kRate: 'Reports/s', kAge: 'Last report', kInj: 'Injections/s', kUp: 'Connected for',
         kConn: 'Connection', kState: 'State on PS5', kBat: 'Battery', batUnknown: 'not reported', batCharging: 'charging',
         ago: 'ago', never: 'never',
@@ -680,7 +701,8 @@
         mapDefault: 'Volver al predeterminado', mapReset: 'Restaurar todo', mapScope: 'Se aplica a este modelo de mando y queda guardado.', dpad: 'Cruceta',
         hintFree: 'Conecta un mando por USB o dongle para probarlo aquí.',
         hintWait: 'Pulsa cualquier botón para empezar.',
-        ls: 'Stick izquierdo', rs: 'Stick derecho', none: 'Ningún botón pulsado',
+        ls: 'Stick izquierdo', rs: 'Stick derecho',
+        dz: 'Zona muerta', dzOff: 'Apagada', dzNote: 'Zona muerta: para un stick con drift. El movimiento dentro del anillo se ignora, y el resto sigue llegando al máximo. Se guarda para este modelo de control.', none: 'Ningún botón pulsado',
         kRate: 'Informes/s', kAge: 'Último informe', kInj: 'Inyecciones/s', kUp: 'Conectado desde hace',
         kConn: 'Conexión', kState: 'Estado en la PS5', kBat: 'Batería', batUnknown: 'no informa', batCharging: 'cargando',
         ago: 'atrás', never: 'nunca',
@@ -742,7 +764,8 @@
         mapDefault: 'Revenir par défaut', mapReset: 'Tout restaurer', mapScope: 'S’applique à ce modèle de manette et reste enregistré.', dpad: 'Croix',
         hintFree: 'Branchez une manette en USB ou par dongle pour la tester ici.',
         hintWait: 'Appuyez sur un bouton pour commencer.',
-        ls: 'Stick gauche', rs: 'Stick droit', none: 'Aucun bouton appuyé',
+        ls: 'Stick gauche', rs: 'Stick droit',
+        dz: 'Zone morte', dzOff: 'Désactivée', dzNote: 'Zone morte : pour un stick qui dérive. Le mouvement dans l’anneau est ignoré, et le reste atteint toujours le maximum. Enregistrée pour ce modèle de manette.', none: 'Aucun bouton appuyé',
         kRate: 'Rapports/s', kAge: 'Dernier rapport', kInj: 'Injections/s', kUp: 'Connectée depuis',
         kConn: 'Connexion', kState: 'État sur la PS5', kBat: 'Batterie', batUnknown: 'non indiquée', batCharging: 'en charge',
         ago: 'plus tôt', never: 'jamais',
@@ -804,7 +827,8 @@
         mapDefault: 'Auf Standard zurück', mapReset: 'Alles zurücksetzen', mapScope: 'Gilt für dieses Controller-Modell und bleibt gespeichert.', dpad: 'Steuerkreuz',
         hintFree: 'Schließe einen Controller per USB oder Dongle an, um ihn hier zu testen.',
         hintWait: 'Drücke eine beliebige Taste, um zu beginnen.',
-        ls: 'Linker Stick', rs: 'Rechter Stick', none: 'Keine Taste gedrückt',
+        ls: 'Linker Stick', rs: 'Rechter Stick',
+        dz: 'Totzone', dzOff: 'Aus', dzNote: 'Totzone: für einen driftenden Stick. Bewegung innerhalb des Rings wird ignoriert, der Rest erreicht weiterhin den vollen Ausschlag. Gespeichert für dieses Controller-Modell.', none: 'Keine Taste gedrückt',
         kRate: 'Berichte/s', kAge: 'Letzter Bericht', kInj: 'Injektionen/s', kUp: 'Verbunden seit',
         kConn: 'Verbindung', kState: 'Status auf der PS5', kBat: 'Akku', batUnknown: 'nicht gemeldet', batCharging: 'lädt',
         ago: 'her', never: 'nie',
@@ -866,7 +890,8 @@
         mapDefault: 'Вернуть по умолчанию', mapReset: 'Сбросить всё', mapScope: 'Действует для этой модели контроллера и сохраняется.', dpad: 'Крестовина',
         hintFree: 'Подключите контроллер по USB или через донгл, чтобы проверить его здесь.',
         hintWait: 'Нажмите любую кнопку, чтобы начать.',
-        ls: 'Левый стик', rs: 'Правый стик', none: 'Кнопки не нажаты',
+        ls: 'Левый стик', rs: 'Правый стик',
+        dz: 'Мёртвая зона', dzOff: 'Выкл.', dzNote: 'Мёртвая зона: для стика с дрейфом. Движение внутри кольца игнорируется, а остальной ход по-прежнему доходит до максимума. Сохраняется для этой модели контроллера.', none: 'Кнопки не нажаты',
         kRate: 'Отчётов/с', kAge: 'Последний отчёт', kInj: 'Инъекций/с', kUp: 'Подключён',
         kConn: 'Подключение', kState: 'Состояние на PS5', kBat: 'Батарея', batUnknown: 'нет данных', batCharging: 'заряжается',
         ago: 'назад', never: 'никогда',
@@ -928,7 +953,8 @@
         mapDefault: '標準に戻す', mapReset: 'すべて標準に戻す', mapScope: 'このコントローラーの機種に適用され、保存されます。', dpad: '方向キー',
         hintFree: 'USBまたはドングルでコントローラーを接続すると、ここでテストできます。',
         hintWait: 'いずれかのボタンを押すと始まります。',
-        ls: '左スティック', rs: '右スティック', none: 'ボタンは押されていません',
+        ls: '左スティック', rs: '右スティック',
+        dz: 'デッドゾーン', dzOff: 'オフ', dzNote: 'デッドゾーン：ドリフトするスティック用です。リング内の動きは無視され、それ以外は最大まで届きます。このコントローラーのモデルに保存されます。', none: 'ボタンは押されていません',
         kRate: 'レポート/秒', kAge: '最新のレポート', kInj: '送信/秒', kUp: '接続時間',
         kConn: '接続方法', kState: 'PS5での状態', kBat: 'バッテリー', batUnknown: '不明', batCharging: '充電中',
         ago: '前', never: 'なし',
@@ -1053,6 +1079,7 @@
       T.steps.forEach(t => { const li = document.createElement('li'); li.textContent = t; $('startSteps').appendChild(li); });
       if (last) { renderBt(last.bt); renderStatus(last); renderUpdate(); }
       $('lblLS').textContent = T.ls; $('lblRS').textContent = T.rs;
+      $('lblDzL').textContent = T.dz; $('lblDzR').textContent = T.dz; $('dzNote').textContent = T.dzNote;
       $('kRate').textContent = T.kRate; $('kAge').textContent = T.kAge; $('kInj').textContent = T.kInj;
       $('kUp').textContent = T.kUp; $('kConn').textContent = T.kConn; $('kState').textContent = T.kState; $('kBat').textContent = T.kBat;
       $('btnPS').textContent = T.ps; $('btnDrop').textContent = T.drop;
@@ -1113,6 +1140,15 @@
     function remapLabel(b) { return REMAP_NAMES[b] || `${T.dpad} ${REMAP_DPAD[b] || b}`; }
     function remapKey(s) { return `${s.vid}:${s.pid}`; }
     function remapSplit(text) { return text ? text.split(',') : []; }
+    /* Dead zones ride in the same rules text as the buttons, as deadzone_left=N and deadzone_right=N */
+    const DZ_KEYS = ['deadzone_left', 'deadzone_right'], DZ_SIDES = ['L', 'R'], DZ_TRAVEL = 33;
+    let dzDrag = [null, null];   // a value being dragged, shown before it is saved
+    function isDeadzone(rule) { return DZ_KEYS.includes(rule.split('=')[0]); }
+    function buttonRules(s) { return remapSplit(remapRules[remapKey(s)]).filter(r => !isDeadzone(r)); }
+    function deadzonesOf(s) {
+      const rules = remapSplit(remapRules[remapKey(s)]);
+      return DZ_KEYS.map(k => { const r = rules.find(x => x.split('=')[0] === k); return r ? Number(r.split('=')[1]) || 0 : 0; });
+    }
     function comboLabel(from) { return from.split('+').map(remapLabel).join(' + '); }
     function sameCombo(a, b) { return a.split('+').sort().join() === b.split('+').sort().join(); }
     function mapEls(name) {
@@ -1144,7 +1180,7 @@
 
     function mapRules() {
       const s = last && last.slots[selected];
-      return s ? remapSplit(remapRules[remapKey(s)]) : [];
+      return s ? buttonRules(s) : [];
     }
 
     function setMapHover(name) {
@@ -1169,7 +1205,7 @@
     function renderRemap(s) {
       const known = s && s.status !== ST_FREE && (s.vid || s.pid);
       if (mapOn && (!known || `${selected}|${remapKey(s)}` !== mapKey)) stopMapping();
-      const rules = known ? remapSplit(remapRules[remapKey(s)]) : [];
+      const rules = known ? buttonRules(s) : [];
       setText($('mapMsg'), mapText || (mapOn ? T.mapHint : ''));
       $('mapMsg').classList.toggle('warn', mapWarn);
       const shown = [lang, known ? remapKey(s) : '', rules.join(), mapOn, mapWait].join('|');
@@ -1207,7 +1243,7 @@
       note.style.fontWeight = '400';
       const reset = document.createElement('button');
       reset.type = 'button'; reset.className = 'ghost'; reset.textContent = T.mapReset;
-      reset.addEventListener('click', () => saveRemap(s, [], ''));
+      reset.addEventListener('click', () => saveRemap(s, [], '', [0, 0]));
       end.append(note, reset);
       box.appendChild(end);
     }
@@ -1282,7 +1318,7 @@
       if (!names.length) return;
       if (names.length > MAP_MAX_COMBO) { mapSay(T.mapMany, true); return; }
       const from = names.join('+');
-      const rules = remapSplit(remapRules[remapKey(s)])
+      const rules = buttonRules(s)
         .filter(r => r.split('=')[1] !== target && !sameCombo(r.split('=')[0], from));
       if (from === target) { saveRemap(s, rules, T.mapBack(remapLabel(target))); return; }
       saveRemap(s, [...rules, `${from}=${target}`], T.mapSaved(comboLabel(from), remapLabel(target)));
@@ -1297,13 +1333,42 @@
       } catch (e) { /* the state poll already reports the link */ }
     }
 
-    async function saveRemap(s, rules, done) {
+    async function saveRemap(s, rules, done, dz) {
+      const zones = (dz || deadzonesOf(s)).map((pct, i) => pct ? `${DZ_KEYS[i]}=${pct}` : '').filter(Boolean);
+      const all = [...rules.filter(r => !isDeadzone(r)), ...zones];
       mapSay(done);
       try {
-        const r = await fetch(`/api/remap?vid=${s.vid}&pid=${s.pid}&rules=${encodeURIComponent(rules.join(','))}`, { method: 'POST' });
+        const r = await fetch(`/api/remap?vid=${s.vid}&pid=${s.pid}&rules=${encodeURIComponent(all.join(','))}`, { method: 'POST' });
         if (!r.ok) mapSay(T.mapBad, true);
       } catch (e) { mapSay(T.mapLost, true); }
       await loadRemap();
+    }
+
+    /* Shows each stick's dead zone as a ring around its centre. Returns the percents shown. */
+    function renderDeadzones(s) {
+      const known = s && s.status !== ST_FREE && (s.vid || s.pid);
+      const saved = known ? deadzonesOf(s) : [0, 0];
+      $('dzNote').style.display = known ? '' : 'none';
+      return DZ_SIDES.map((side, i) => {
+        const input = $(`dz${side}`), box = $(`dzBox${side}`);
+        const pct = dzDrag[i] !== null ? dzDrag[i] : saved[i];
+        box.style.display = known ? '' : 'none';
+        if (dzDrag[i] === null && Number(input.value) !== pct) input.value = pct;
+        setText($(`vDz${side}`), pct ? `${pct}%` : T.dzOff);
+        box.classList.toggle('on', pct > 0);
+        $(`dz-${side.toLowerCase()}`).setAttribute('r', DZ_TRAVEL * pct / 100);
+        return pct;
+      });
+    }
+
+    async function saveDeadzone(i) {
+      const s = last && last.slots[selected];
+      if (!s || s.status === ST_FREE) { dzDrag[i] = null; return; }
+      const dz = deadzonesOf(s);
+      dz[i] = Number($(`dz${DZ_SIDES[i]}`).value);
+      await saveRemap(s, buttonRules(s), '', dz);
+      dzDrag[i] = null;
+      renderDeadzones(last.slots[selected]);
     }
 
     function setKey(id, on) { const el = $(id); if (el) el.classList.toggle('on', on); }
@@ -1393,8 +1458,14 @@
       const l2 = live ? s.l2 : 0, r2 = live ? s.r2 : 0;
       moveStick('s-l', STICK_L, lx, ly); moveStick('s-r', STICK_R, rx, ry);
       const off = (v) => ((v - 128) / 128);
-      $('m-l').setAttribute('cx', 42 + off(lx) * 33); $('m-l').setAttribute('cy', 42 + off(ly) * 33);
-      $('m-r').setAttribute('cx', 42 + off(rx) * 33); $('m-r').setAttribute('cy', 42 + off(ry) * 33);
+      // the dot is the stick itself, before its dead zone; the numbers are what the game gets
+      const raw = (v, out) => (live && v != null ? v : out);
+      const rawL = [raw(s.raw_lx, lx), raw(s.raw_ly, ly)], rawR = [raw(s.raw_rx, rx), raw(s.raw_ry, ry)];
+      const dz = renderDeadzones(s);
+      [['m-l', rawL, dz[0]], ['m-r', rawR, dz[1]]].forEach(([id, [x, y], pct]) => {
+        $(id).setAttribute('cx', 42 + off(x) * DZ_TRAVEL); $(id).setAttribute('cy', 42 + off(y) * DZ_TRAVEL);
+        $(id).classList.toggle('rest', pct > 0 && Math.hypot(x - 128, y - 128) / 127 <= pct / 100);
+      });
       $('t-l2').setAttribute('width', TRIG_W * l2 / 255); $('t-r2').setAttribute('width', TRIG_W * r2 / 255);
       $('v-lx').textContent = lx; $('v-ly').textContent = ly; $('v-rx').textContent = rx; $('v-ry').textContent = ry;
       $('v-l2').textContent = l2; $('v-r2').textContent = r2;
@@ -1982,6 +2053,11 @@
       $('btnReportSend').addEventListener('click', sendReport);
       $('reportDetails').addEventListener('toggle', previewReport);
       $('btnMap').addEventListener('click', toggleMapping);
+      DZ_SIDES.forEach((side, i) => {
+        const input = $(`dz${side}`);
+        input.addEventListener('input', () => { dzDrag[i] = Number(input.value); if (last) renderDeadzones(last.slots[selected]); });
+        input.addEventListener('change', () => saveDeadzone(i));
+      });
       const pad = document.querySelector('svg.pad');
       pad.addEventListener('click', e => {
         const el = e.target.closest('.hit');

@@ -15,10 +15,11 @@ void remap_init(const char *path);
 /* True once any model has rules. Call before remap_apply, so the state is only copied when needed. */
 int  remap_active(void);
 
-/* Applies the rules of st's vid:pid to its buttons and triggers. */
+/* Applies the rules of st's vid:pid to its buttons, triggers and stick dead zones. */
 void remap_apply(pad_state_t *st);
 
-/* Sets a model's rules, as "l3+r3=touchpad,create=square", and saves them; "" clears them.
+/* Sets a model's rules, as "l3+r3=touchpad,create=square,deadzone_right=12", and saves them;
+ * "" clears them. A dead zone is a percent of the stick's travel, from 0 to 99.
  * Returns 0 and changes nothing if the text is not understood or there is no room. */
 int  remap_set(uint16_t vid, uint16_t pid, const char *rules);
 

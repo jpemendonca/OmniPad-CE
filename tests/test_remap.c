@@ -194,6 +194,96 @@ static void test_remap_apply_sticksAndRest_notTouched(void)
           "only buttons and triggers change");
 }
 
+static void test_remap_apply_insideDeadzone_centresTheStick(void)
+{
+    /* arrange: a right stick that rests at about 66% of its travel, as a worn one can */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "deadzone_right=81");
+    pad_state_t st = ds4_state(0);
+    st.rx = 200; st.ry = 170; st.lx = 11;
+
+    /* act */
+    remap_apply(&st);
+
+    /* assert */
+    CHECK(st.rx == 128 && st.ry == 128, "drift inside the zone reaches the game as rest, got %d,%d", st.rx, st.ry);
+    CHECK(st.lx == 11, "the other stick keeps its own setting (none), got %d", st.lx);
+}
+
+static void test_remap_apply_fullTilt_stillReachesTheEdge(void)
+{
+    /* arrange */
+    static const uint8_t tilt[4][2] = { { 255, 128 }, { 0, 128 }, { 128, 0 }, { 128, 255 } };
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "deadzone_left=20");
+
+    for (int i = 0; i < 4; i++) {
+        pad_state_t st = ds4_state(0);
+        st.lx = tilt[i][0]; st.ly = tilt[i][1];
+
+        /* act */
+        remap_apply(&st);
+
+        /* assert */
+        CHECK(st.lx == tilt[i][0] || (tilt[i][0] == 0 && st.lx <= 1),
+              "full tilt is kept on X (%d), got %d", tilt[i][0], st.lx);
+        CHECK(st.ly == tilt[i][1] || (tilt[i][1] == 0 && st.ly <= 1),
+              "full tilt is kept on Y (%d), got %d", tilt[i][1], st.ly);
+    }
+}
+
+static void test_remap_apply_justPastDeadzone_startsNearRest(void)
+{
+    /* arrange: 25% of the travel, just past a 20% zone */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "deadzone_left=20");
+    pad_state_t st = ds4_state(0);
+    st.lx = 160;
+
+    /* act */
+    remap_apply(&st);
+
+    /* assert */
+    CHECK(st.lx > 128 && st.lx < 140, "the stick leaves the zone smoothly, with no jump, got %d", st.lx);
+    CHECK(st.ly == 128, "the other axis stays at rest, got %d", st.ly);
+}
+
+static void test_remap_set_deadzonesOnly_workWithoutButtonRules(void)
+{
+    /* arrange */
+    fresh();
+
+    /* act */
+    int ok = remap_set(DS4_VID, DS4_PID, "deadzone_left=10,deadzone_right=81");
+    remap_init(RULES_FILE);
+
+    /* assert */
+    char json[512];
+    remap_json(json, sizeof json);
+    CHECK(ok && remap_active(), "a model with only dead zones still has rules");
+    CHECK(mapped(PAD_BTN_CROSS) == PAD_BTN_CROSS, "its buttons are untouched");
+    CHECK(strstr(json, "\"rules\":\"deadzone_left=10,deadzone_right=81\""), "they survive a restart: %s", json);
+}
+
+static void test_remap_set_deadzoneZero_clearsIt(void)
+{
+    /* arrange */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "cross=circle,deadzone_right=30");
+
+    /* act */
+    int ok = remap_set(DS4_VID, DS4_PID, "cross=circle,deadzone_right=0");
+
+    /* assert */
+    char json[512];
+    remap_json(json, sizeof json);
+    pad_state_t st = ds4_state(0);
+    st.rx = 150;
+    remap_apply(&st);
+    CHECK(ok && st.rx == 150, "a zone of 0 is off, got %d", st.rx);
+    CHECK(strstr(json, "\"rules\":\"cross=circle\""), "and is not saved: %s", json);
+}
+
 static void test_remap_set_badText_changesNothing(void)
 {
     /* arrange */
@@ -214,6 +304,11 @@ static void test_remap_set_badText_changesNothing(void)
         "cross+circle+square+triangle=l1",
         "cross=circle,circle=square,square=triangle,triangle=l1,l1=r1,r1=l2,l2=r2,r2=l3,l3=r3",
         "cross=circle=square",
+        "deadzone_left=100",
+        "deadzone_left=",
+        "deadzone_left=x",
+        "deadzone_left=-5",
+        "deadzone_up=10",
     };
     fresh();
     remap_set(DS4_VID, DS4_PID, "cross=circle");
@@ -306,6 +401,11 @@ int main(void)
     test_remap_apply_buttonToTrigger_pressesItFully();
     test_remap_apply_swapTriggers_carriesTravel();
     test_remap_apply_sticksAndRest_notTouched();
+    test_remap_apply_insideDeadzone_centresTheStick();
+    test_remap_apply_fullTilt_stillReachesTheEdge();
+    test_remap_apply_justPastDeadzone_startsNearRest();
+    test_remap_set_deadzonesOnly_workWithoutButtonRules();
+    test_remap_set_deadzoneZero_clearsIt();
     test_remap_set_badText_changesNothing();
     test_remap_set_empty_clearsAndTurnsOff();
     test_remap_init_savedRules_comeBackAfterRestart();

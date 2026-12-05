@@ -60,7 +60,7 @@ No network service or account is needed. The firmware is embedded at build time.
 | `/data/anypad/omnipad.pid`, `/data/anypad/stop` | Single-instance control |
 | `/data/anypad/omnipad_bt.db` | Bluetooth link keys. It is not PR 18's `pads.db`, whose keys belong to the internal radio. |
 | `/data/anypad/maps/` | Per-pad Bluetooth profile settings |
-| `/data/anypad/remap.txt` | Button rules per controller model, one `vvvv:pppp a+b=c,d=e` per line |
+| `/data/anypad/remap.txt` | Button rules and stick dead zones per controller model, one `vvvv:pppp a+b=c,d=e,deadzone_right=N` per line (`deadzone_left`/`deadzone_right`, percent of the travel, 1 to 99) |
 | `/user/app/OMNP00001/sce_sys/` | Media tab tile: `param.json` (category 65536, `deeplinkUri` `http://127.0.0.1:8105/start`) and `icon0.png` |
 
 ## Contracts
@@ -73,12 +73,12 @@ HTTP on port 8105 (`web.c`):
 | `GET /start` | The Media tab tile's page (`web/start.html`). Sent without `no-store`, so the browser can keep it. |
 | `GET /omnipad.appcache` | AppCache manifest of `/start`: `CACHE: /start`, `NETWORK: *`, and a comment with the version and an FNV-1a hash of the page. Sent without `no-store`. |
 | `GET /ping`, `GET /ping.gif` | `omnipad-ok` and a 1x1 GIF, with `Access-Control-Allow-Origin: *`. The start page asks both to learn that OmniPad is running. |
-| `GET /api/state` | Version, console language (`lang`), uptime, per slot (status, name, conn, battery, charging, battery_known, vid/pid, buttons, raw_buttons (before the rules of `remap.c`), raw_seen (pressed since the last read, cleared by reading), sticks, triggers, counters, idle release), and `bt` (state, adapter, address, pairing_left, paired, pads) |
+| `GET /api/state` | Version, console language (`lang`), uptime, per slot (status, name, conn, battery, charging, battery_known, vid/pid, buttons, raw_buttons (before the rules of `remap.c`), raw_seen (pressed since the last read, cleared by reading), sticks, raw_lx/raw_ly/raw_rx/raw_ry (before the dead zones of `remap.c`), triggers, counters, idle release), and `bt` (state, adapter, address, pairing_left, paired, pads) |
 | `GET /api/status` | Older per-slot summary |
 | `GET /api/log[?since=N]` | Up to 32 KB of the log. `X-Log-Offset` says where the next read starts. |
 | `POST /api/pair?seconds=N` | Bluetooth search for N s. `0` stops it. |
 | `POST /api/bt_forget` | Forget every paired Bluetooth pad |
-| `GET /api/remap` | Button rules of every model: `{"pads":[{"vid","pid","rules"}]}` |
+| `GET /api/remap` | Button rules and dead zones of every model: `{"pads":[{"vid","pid","rules"}]}` |
 | `POST /api/remap?vid=N&pid=N&rules=l3%2Br3%3Dtouchpad` | Replace a model's rules, `rules=` empty clears them. `400` if not understood. |
 | `POST /api/press_ps?slot=N` | Simulate PS on a slot |
 | `POST /api/disconnect?slot=N` | Free a slot; `-1` frees all |

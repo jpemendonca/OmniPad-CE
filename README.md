@@ -90,6 +90,8 @@ For more than one Bluetooth pad, prefer an RTL8761B adapter. The adapter can sta
 
 Nobody has to do this: controllers work as they are. To change a button, press **Map buttons** next to the controller drawing on the dashboard, click a button in the drawing, and press on your controller what should become it within 10 seconds. Pressing two together makes a combo, so a pad with no touchpad button can have it on L3 + R3. Changes apply to that controller model and stay saved, and **Restore everything to default** undoes them. PS can be set as a result, but the physical PS button cannot be moved, so nobody loses the way to the profile screen.
 
+A stick that drifts gets a **Dead zone** slider under its circle on the dashboard. The ring drawn on the circle is the zone: the dot is the stick itself and turns grey while it rests inside the ring, where the game sees it centred. Past the ring the stick still reaches its full range. The setting is saved for that controller model, and **Restore everything to default** clears it too.
+
 ## Dashboard
 
 On the PS5 itself, open the **OmniPad** icon in the **Media** tab. It is installed the first time OmniPad runs. Opened while OmniPad is not running, it says how to start it, once it has been opened one time with OmniPad running. From a phone or PC on the same network, open `http://<PS5_IP>:8105/`. The start notification shows the IP.

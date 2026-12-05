@@ -3,7 +3,8 @@
 
 Slot 1 is a DualShock 4 on a cable that never stops reporting, cycling through every button.
 Slot 2 is a generic 2.4G dongle under the 60s idle rule that only reports on change: it moves for
-a few seconds, then goes quiet long enough to show the idle countdown. Slot 3 is free.
+a few seconds, then goes quiet long enough to show the idle countdown; its right stick rests off
+centre, to try the dead zone on. Slot 3 is free.
 
 With --proxy, /api/* goes to a real OmniPad instead (the page is still served from disk), so the
 dashboard can be worked on against live controllers without rebuilding the payload.
@@ -81,8 +82,34 @@ class Dongle:
             "connected_ms": int(t * 1000), "idle_release_ms": 60000,
             "buttons": (1 << 14) if active and int(t * 2) % 2 else 0,
             "lx": 128, "ly": 128 if not active else int(128 + 100 * math.sin(t * 3)),
-            "rx": 128, "ry": 128, "l2": 0, "r2": 255 if active and cycle > 4 else 0,
+            # a worn right stick that rests off centre, to try the dead zone on
+            "rx": 150, "ry": 116, "l2": 0, "r2": 255 if active and cycle > 4 else 0,
         }
+
+
+def deadzones(vid, pid):
+    zones = {"deadzone_left": 0, "deadzone_right": 0}
+    for rule in REMAP.get((vid, pid), "").split(","):
+        key, _, value = rule.partition("=")
+        if key in zones:
+            zones[key] = int(value)
+    return zones["deadzone_left"], zones["deadzone_right"]
+
+
+def apply_deadzone(x, y, pct):
+    """The radial dead zone of src/remap.c."""
+    if not pct:
+        return x, y
+    nx, ny, d = (x - 128) / 127, (y - 128) / 127, pct / 100
+    m = math.hypot(nx, ny)
+    if m <= d:
+        return 128, 128
+    k = min(1.0, (m - d) / (1 - d)) / m
+
+    def axis(n):
+        return max(0, min(255, 128 + int(n * 127 + (0.5 if n >= 0 else -0.5))))
+
+    return axis(nx * k), axis(ny * k)
 
 
 dongle = Dongle()
@@ -131,6 +158,11 @@ class Handler(BaseHTTPRequestHandler):
                      "slots": [ds4_slot(t), dongle.slot(t), FREE]}
             for slot in state["slots"]:
                 slot["raw_buttons"] = slot["raw_seen"] = slot["buttons"]
+                for k in ("lx", "ly", "rx", "ry"):
+                    slot["raw_" + k] = slot[k]
+                left, right = deadzones(slot["vid"], slot["pid"])
+                slot["lx"], slot["ly"] = apply_deadzone(slot["lx"], slot["ly"], left)
+                slot["rx"], slot["ry"] = apply_deadzone(slot["rx"], slot["ry"], right)
             self._send(200, json.dumps(state), "application/json")
         elif url.path == "/api/status":
             self._send(200, json.dumps({"version": "1.0.4-mock", "build": 0, "slots": []}), "application/json")
