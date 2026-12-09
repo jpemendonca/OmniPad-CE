@@ -59,10 +59,13 @@ int usb_init_controller_handshake(int fd, usb_controller_type_t type)
         return 0;
     }
     else if (type == CTRL_SONY_DS3) {
-        /* On a cable the DS3 sends no input until the host reads its feature reports 0xF2 and 0xF5,
-         * as a PS3 does. The 0xF4 "42 03" write sent here before only starts it over Bluetooth:
-         * the pad was found and no button ever came (pending report, issue 26). */
+        /* On a cable the DS3 sends no input until it is started. Linux reads its feature reports 0xF2
+         * and 0xF5, as a PS3 does; ScpToolkit writes 0xF4 "42 0C". A genuine DS3 took the reads and
+         * stayed silent on the PS5, so both are sent. The 0xF4 "42 03" sent here before only starts
+         * it over Bluetooth (issue 26). */
         uint8_t f2[17], f5[8];
+        uint8_t f4[] = { 0x42, 0x0c, 0x00, 0x00 };
+        memset(f2, 0, sizeof f2);
         memset(&req, 0, sizeof(req));
         req.ucr_request.bmRequestType = 0xa1; /* Device to host, class, interface */
         req.ucr_request.bRequest = 0x01;      /* GET_REPORT */
@@ -74,7 +77,14 @@ int usb_init_controller_handshake(int fd, usb_controller_type_t type)
         USETW(req.ucr_request.wLength, sizeof(f5));
         req.ucr_data = f5;
         int r2 = ioctl(fd, USB_DO_REQUEST, &req);
-        log_line("usb_ctrl: DualShock 3 started (feature 0xF2 r=%d, 0xF5 r=%d)", r1, r2);
+        req.ucr_request.bmRequestType = 0x21; /* Host to device, class, interface */
+        req.ucr_request.bRequest = 0x09;      /* SET_REPORT */
+        USETW(req.ucr_request.wValue, 0x03f4);
+        USETW(req.ucr_request.wLength, sizeof(f4));
+        req.ucr_data = f4;
+        int r3 = ioctl(fd, USB_DO_REQUEST, &req);
+        log_line("usb_ctrl: DualShock 3 started (get 0xF2 r=%d, get 0xF5 r=%d, set 0xF4 r=%d, f2 %02x %02x %02x %02x)",
+                 r1, r2, r3, f2[0], f2[1], f2[2], f2[3]);
         return 0;
     }
     else if (type == CTRL_XBOX_XINPUT) {
