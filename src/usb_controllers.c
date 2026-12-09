@@ -59,16 +59,22 @@ int usb_init_controller_handshake(int fd, usb_controller_type_t type)
         return 0;
     }
     else if (type == CTRL_SONY_DS3) {
-        /* DualShock 3 magic initialization report */
-        uint8_t ds3_init[] = { 0x42, 0x03, 0x00, 0x00 };
+        /* On a cable the DS3 sends no input until the host reads its feature reports 0xF2 and 0xF5,
+         * as a PS3 does. The 0xF4 "42 03" write sent here before only starts it over Bluetooth:
+         * the pad was found and no button ever came (pending report, issue 26). */
+        uint8_t f2[17], f5[8];
         memset(&req, 0, sizeof(req));
-        req.ucr_request.bmRequestType = 0x21;
-        req.ucr_request.bRequest = 0x09;
-        USETW(req.ucr_request.wValue, 0x03f4);
-        USETW(req.ucr_request.wLength, sizeof(ds3_init));
-        req.ucr_data = ds3_init;
-        ioctl(fd, USB_DO_REQUEST, &req);
-        log_line("usb_ctrl: DualShock 3 magic initialization sent");
+        req.ucr_request.bmRequestType = 0xa1; /* Device to host, class, interface */
+        req.ucr_request.bRequest = 0x01;      /* GET_REPORT */
+        USETW(req.ucr_request.wValue, 0x03f2);
+        USETW(req.ucr_request.wLength, sizeof(f2));
+        req.ucr_data = f2;
+        int r1 = ioctl(fd, USB_DO_REQUEST, &req);
+        USETW(req.ucr_request.wValue, 0x03f5);
+        USETW(req.ucr_request.wLength, sizeof(f5));
+        req.ucr_data = f5;
+        int r2 = ioctl(fd, USB_DO_REQUEST, &req);
+        log_line("usb_ctrl: DualShock 3 started (feature 0xF2 r=%d, 0xF5 r=%d)", r1, r2);
         return 0;
     }
     else if (type == CTRL_XBOX_XINPUT) {
@@ -343,6 +349,11 @@ int usb_parse_input_report(usb_controller_type_t type, const uint8_t *data, size
         if (b2 & 0x80) st->buttons |= PAD_BTN_SQUARE;
 
         if (len > 4 && (data[4] & 0x01)) st->buttons |= PAD_BTN_PS;
+        /* The triggers' travel, also under the digital threshold */
+        if (len >= 20) {
+            st->l2 = data[18];
+            st->r2 = data[19];
+        }
 
         if (len >= 10) {
             st->lx = data[6];

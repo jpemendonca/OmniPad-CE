@@ -214,6 +214,14 @@ static void test_ds3_usb_parsing(void)
     assert(st.buttons & PAD_BTN_OPTIONS);
     assert(st.buttons & PAD_BTN_CROSS);
     assert(st.buttons & PAD_BTN_PS);
+    assert(st.l2 == 0 && st.r2 == 0);
+
+    /* R2 half pressed: its travel comes from byte 19, under the digital bit */
+    report[19] = 100;
+    res = usb_parse_input_report(CTRL_SONY_DS3, report, sizeof(report), &st);
+    assert(res == 1);
+    assert(st.r2 == 100 && st.l2 == 0);
+    assert(!(st.buttons & PAD_BTN_R2));
     printf("OK!\n");
 }
 
