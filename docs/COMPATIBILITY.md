@@ -11,7 +11,7 @@
 OmniPad CE is developed and maintained by a solo developer.
 - **Currently on the developer's physical test bench:** **Machenike G5 Pro Max SE** (tested with both its 2.4GHz USB Dongle and direct USB-C cable).
 - **Verified by community testers on FW 13.60:** DualShock 4 (USB cable, `054c:05c4`), 8BitDo Ultimate 2C Wireless (2.4GHz dongle and USB-C cable, `2dc8:3106`).
-- **Not yet physically tested on bench:** Xbox One, Xbox 360, DualShock 3, Switch Pro.
+- **Not yet physically tested on bench:** Xbox One, Xbox 360, Switch Pro.
 - **How support was built:** Decoders and handshakes were engineered from official USB HID/XInput/GIP documentation, open-source references, and verified via automated test suites (`tests/test_parsers.c`).
 - **Community Call for Help:** Because the developer is actively working to acquire real Xbox and PS4 controllers for physical verification, these profiles are currently classified as **EXPERIMENTAL**. If you test with physical hardware, your feedback, bug reports, and logs are deeply valued!
 
@@ -31,7 +31,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **Sony DualShock 4** | Micro-USB Cable (`054c:05c4`/`09cc`) | 🟢 **Verified on PS5 Hardware (community)** | Verified with a CUH-ZCT1 (`054c:05c4`): 64-byte HID reports at 250Hz, buttons and sticks mapped correctly. `09cc` (CUH-ZCT2) not yet tested. Also works over Bluetooth, see section 3. |
 | **Hori Horipad 4 FPS / 4 FPS Plus** | USB Cable (`0f0d:0055`/`0f0d:0066`) | 🟡 **Experimental (Spec-Implemented)** | Licensed PS4 pads that send the standard DS4 USB report (`0x01`), decoded by the DualShock 4 parser. Not yet tested with a real Hori pad. |
 | **XIM4** | USB Cable (shows up as `0f0d:0066`, Horipad 4 FPS Plus) | 🟢 **Verified on PS5 Hardware (community)** | Read by the DualShock 4 parser. Confirmed by a contributor on FW 12.00 (1 Dec). |
-| **Sony DualShock 3 (PS3)** | Mini-USB Cable (`054c:0268`) | 🟡 **Experimental (Spec-Implemented)** | Started by reading feature reports `0xF2` and `0xF5`, as a PS3 does; analog L2/R2. *(No Bluetooth)*. |
+| **Sony DualShock 3 (PS3)** | Mini-USB Cable (`054c:0268`) | 🟢 **Verified on PS5 Hardware** | Started by reading feature reports `0xF2` and `0xF5` and writing `0xF4`; analog L2/R2. Tested on FW 13.60 (9 Dec). *(No Bluetooth)*. |
 | **Nintendo Switch Pro Controller** | USB-C Cable (`057e:2009`) | 🟡 **Experimental (Spec-Implemented)** | 3-step USB activation handshake implemented. |
 | **8BitDo USB Wireless Adapter 2 with a DualShock 4** | USB adapter (`2dc8:3107`, then `054c:05c4`) | 🟢 **Verified on PS5 Hardware** | Idle it shows as `2dc8:3107`, which OmniPad leaves alone. When the DS4 connects it turns into a USB DS4. |
 | **8BitDo USB Wireless Adapter 2 with a Joy-Con** | USB adapter | ❌ **Not supported** | On a PS5 the adapter stayed in its idle mode (`2dc8:3107`) and never offered a controller (report UK5P). It also takes only one Joy-Con at a time. Connect Joy-Cons over Bluetooth instead, as a pair. |
@@ -39,7 +39,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **8BitDo Ultimate 2** | 2.4GHz USB Dongle (`2dc8:310b`) | 🟢 **Verified on PS5 Hardware (community)** | Gets the same player LED command as the Ultimate 2C. It has no idle rule, because it only reports on change. |
 | **Microsoft Xbox 360 Wireless Receiver** | USB receiver (`045e:0719`) | 🟢 **Verified on PS5 Hardware (community)** | Reads each wireless Xbox 360 pad through the receiver. Confirmed by a user in issue #15. |
 | **DragonRise gamepads and arcade encoders** | Wired USB (`0079:0006`) | 🟡 **Experimental (Spec-Implemented)** | Generic pads and arcade stick encoders built on this chip. Buttons follow the usual layout of this chip, so an arcade panel may need Map buttons. |
-| **Thrustmaster T248X** | USB, in PC mode (`044f:b696`) | 🟡 **Experimental (from its HID descriptor)** | The wheel is the left stick, the pedals are R2 and L2, plus the D-pad and buttons. The pedal and button order follow the T598, which has the same ID and layout, and are being checked (issue #17). No force feedback. Its Xbox mode (`044f:b69a`) is not read. |
+| **Thrustmaster T248X** | USB, in PC mode (`044f:b696`) | 🟢 **Verified on PS5 Hardware (community)** | The wheel is the left stick, the pedals are R2 and L2, plus the D-pad and buttons, in the T598's order (same ID and layout). Confirmed by a user in issue #17 (Dirt 5, Wreckfest). No force feedback. Its Xbox mode (`044f:b69a`) is not read. |
 | **Mad Catz FightStick TE (PS3)** | Wired USB (`0738:8838`) | 🟡 **Experimental (Spec-Implemented)** | Reads the usual PS3 arcade stick layout. |
 | **8BitDo Ultimate 2C Wireless** | 2.4GHz USB Dongle (`2dc8:310a`) | 🟡 **Experimental (Spec-Implemented)** | Same handling as the `2dc8:3106` below. Its receiver shows as `2dc8:301c` until the pad is on. |
 | **8BitDo Ultimate 2C Wireless** | 2.4GHz USB Dongle or USB-C Cable (`2dc8:3106`) | 🟢 **Verified on PS5 Hardware (community)** | Briefly enumerates as a vendor HID device (`2dc8:3016`) and then as XInput (`2dc8:3106`). Sends no input until it gets the XInput player-LED command (`01 03 02`) on interrupt OUT endpoint `0x05`, and re-enumerates after ~10s without it. |
