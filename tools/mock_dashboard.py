@@ -8,7 +8,10 @@ a few seconds, then goes quiet long enough to show the idle countdown. Slot 3 is
 With --proxy, /api/* goes to a real OmniPad instead (the page is still served from disk), so the
 dashboard can be worked on against live controllers without rebuilding the payload.
 
-Usage: python tools/mock_dashboard.py [port] [--proxy http://<PS5_IP>:8105]
+The update balloon offers 1.7.4. Update downloads it for 4 s, starts it, and the version changes,
+so the page reloads. With --busy, Update is refused as when a controller is connected.
+
+Usage: python tools/mock_dashboard.py [port] [--busy] [--proxy http://<PS5_IP>:8105]
        (default port 8105, then open http://localhost:<port>/)
 """
 import json
@@ -24,6 +27,9 @@ from urllib.parse import parse_qs, urlparse
 
 PROXY = None
 REMAP = {}
+BUSY = False
+UPDATE = {"version": "1.0.4-mock", "started": None}
+LATEST = "1.7.4"
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "web" / "index.html"
@@ -127,8 +133,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b"),
                        "image/gif", {"Access-Control-Allow-Origin": "*"})
         elif url.path == "/api/state":
-            state = {"version": "1.0.4-mock", "build": 0, "lang": "en", "uptime_ms": now_ms(), "now_ms": now_ms(),
-                     "slots": [ds4_slot(t), dongle.slot(t), FREE]}
+            state = {"version": UPDATE["version"], "build": 0, "lang": "en", "uptime_ms": now_ms(), "now_ms": now_ms(),
+                     "slots": [ds4_slot(t), dongle.slot(t), FREE], "update": update_state()}
             for slot in state["slots"]:
                 slot["raw_buttons"] = slot["raw_seen"] = slot["buttons"]
             self._send(200, json.dumps(state), "application/json")
@@ -153,6 +159,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         log(f"web: mock received POST {self.path}")
         url = urlparse(self.path)
+        if url.path == "/api/update":
+            if BUSY:
+                self._send(409, '{"status":"refused","error":"busy"}', "application/json")
+                return
+            UPDATE["started"] = time.time()
         if url.path == "/api/remap":
             q = parse_qs(url.query, keep_blank_values=True)
             key = (int(q["vid"][0]), int(q["pid"][0]))
@@ -169,6 +180,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def update_state():
+    """What update.c reports: idle, then 4 s of downloading and 3 s of launching, then the new copy"""
+    u = {"current": UPDATE["version"], "latest": LATEST, "available": UPDATE["version"] != LATEST, "state": "idle",
+         "error": "", "loaded": 0, "total": -1}
+    if UPDATE["started"] is not None:
+        spent = time.time() - UPDATE["started"]
+        total = 600 * 1024
+        if spent < 4:
+            u.update(state="downloading", loaded=int(total * spent / 4), total=total)
+        elif spent < 7:
+            u.update(state="launching", loaded=total, total=total)
+        else:
+            UPDATE["version"], UPDATE["started"] = LATEST, None
+            u.update(current=LATEST, available=False)
+    return u
 
 
 def background_log():
@@ -192,6 +220,9 @@ if __name__ == "__main__":
         i = args.index("--proxy")
         PROXY = args[i + 1].rstrip("/")
         del args[i:i + 2]
+    if "--busy" in args:
+        BUSY = True
+        args.remove("--busy")
     port = int(args[0]) if args else 8105
     if not PROXY:
         threading.Thread(target=background_log, daemon=True).start()
