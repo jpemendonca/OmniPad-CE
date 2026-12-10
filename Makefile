@@ -54,6 +54,8 @@ host-test:
 	./$(BUILD)/test_bt_sim
 	clang -O1 -Isrc tests/test_remap.c src/remap.c src/util.c src/log.c -lpthread -o $(BUILD)/test_remap
 	./$(BUILD)/test_remap
+	clang -O1 -Wall -Wextra -Werror -Isrc tests/test_update.c src/update.c src/json.c src/sha256.c src/https.c src/ui_text.c src/util.c src/log.c -lpthread -o $(BUILD)/test_update
+	./$(BUILD)/test_update
 	clang -O1 -Isrc tests/test_ui_text.c src/ui_text.c -o $(BUILD)/test_ui_text
 	./$(BUILD)/test_ui_text
 	clang -O1 -Isrc tests/test_ps_gate.c -o $(BUILD)/test_ps_gate

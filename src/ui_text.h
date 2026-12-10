@@ -16,6 +16,8 @@ typedef enum {
     UI_JC_NEED_RIGHT,
     UI_JC_NEED_LEFT,
     UI_JC_CONFIRM_B,
+    UI_UPDATING,            /* %s version */
+    UI_UPDATE_MANUAL,       /* %s version */
     UI_COUNT
 } ui_msg_t;
 

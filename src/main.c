@@ -11,6 +11,7 @@
 #include "log.h"
 #include "ui_text.h"
 #include "rest.h"
+#include "update.h"
 #include "util.h"
 
 #include <stdio.h>
@@ -56,6 +57,15 @@ static int local_ipv4(char *out, size_t n)
     }
     freeifaddrs(list);
     return found;
+}
+
+/* An update restarts OmniPad, and every controller drops for a few seconds: it waits until none
+ * is connected (maintainer, 10 Dec) */
+static int controller_connected(void)
+{
+    for (int i = 0; i < MAX_SLOTS; i++)
+        if (!vpad_slot_is_free(i)) return 1;
+    return 0;
 }
 
 static void check_flags(void)
@@ -157,6 +167,9 @@ int main(int argc, char **argv)
         log_line("main: Warning: web_init failed");
     }
 
+    /* 4a. A newer release on GitHub, installed when the user asks on the dashboard */
+    upd_init(STATE_DIR, controller_connected);
+
     /* 4b. OmniPad tile in the Media tab, opening the dashboard on the console itself */
     launcher_install(ANYPAD_DEFAULT_PORT);
 
@@ -207,6 +220,7 @@ int main(int argc, char **argv)
 
     log_line("main: Shutting down OmniPad CE...");
     tcp_stream_cleanup();
+    upd_stop();
     web_cleanup();
     bt_adapter_cleanup();
     usb_hotplug_cleanup();
