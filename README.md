@@ -64,6 +64,8 @@ Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
    A notification "OmniPad ... running" confirms it started. No notification means it did not start.
 
+   **Updates from the dashboard:** when a new version is out, a balloon at the top of the dashboard says so. Press **Update** and confirm: OmniPad downloads it from this repository's latest release, checks its SHA-256, and restarts as the new version. Turn off or unplug the controllers first, since they drop while it restarts. If your loader does not take payloads on port 9021, the file waits in `/data/anypad/update/` for you to send it. Versions after 1.7.4 update this way.
+
    **Updates through PLK Payload Manager:** add `https://github.com/jpemendonca/OmniPad-CE/releases/latest/download/payloads.json` as a custom repository. OmniPad CE then shows up in its list, and each new version installs from there, checked against its SHA-256. Releases from 1.7.2 on carry this catalog.
 3. Connect a controller:
    - **USB cable or 2.4 GHz dongle:** plug it into any USB port.
@@ -104,7 +106,10 @@ On the PS5 itself, open the **OmniPad** icon in the **Media** tab. It is install
 - **Live log:** with filters for USB, Bluetooth, slots and errors.
 - **Actions:** simulate the PS button, free a slot, or stop OmniPad.
 - **Copy diagnostics:** the button at the top right copies the version, controllers, Bluetooth state and the end of the log in one text, to paste when asking for help.
+- **Update:** a balloon at the top when GitHub has a newer release, with a button that installs it.
 - **Send a report:** the button on the status bar sends the log and the diagnostics to the developer, with a message if you want to add one. You get a short code to quote on GitHub or Reddit.
+
+**What goes online.** OmniPad asks GitHub's API for its latest release 10 seconds after it starts and every 6 hours, and downloads the new version only when you press Update. Nothing else leaves the console unless you send a report.
 
 **Sending a report.** Nothing leaves your console unless you press Send. A report holds the OmniPad log, the diagnostics text (slots, controllers, Bluetooth adapter), the OmniPad version and build, the console firmware, and the message you choose to add. MAC addresses are cut to their first three bytes, the part that names the maker, before the report is saved. Reports go to a small API run by the maintainer on Cloudflare Workers and are stored in a Cloudflare database. Only the maintainer, and the AI tools used to develop OmniPad, read them. Each report is deleted after 90 days. Your IP address is not stored: only a salted hash of it, kept for up to two days, to limit how often one address can send. To have a report deleted sooner, quote its code in an issue or a message to the maintainer.
 

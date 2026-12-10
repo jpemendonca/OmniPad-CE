@@ -55,7 +55,7 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 
 ## Test builds and releases
 
-- Test build: `make -f ps5.mk VERSION=<x.y.z-label> BUILD_NUM=<n>`. The label and number are compiled in and appear in the notification and on the dashboard. Rename the output to `dist/OmniPad-CE-b<n>-test-<topic>.elf`, with the label and topic in English, and remove copies it supersedes. `dist/` keeps the current release, the previous one, the current test build, and the two files the maintainer asked to keep: `OmniPad-PS5-1.0.4-original-do-autor.elf` (upstream) and `OmniPad-PS5-b32-estavel.elf`.
+- Test build: `make -f ps5.mk VERSION=<x.y.z-label> BUILD_NUM=<n>`. The label and number are compiled in and appear in the notification and on the dashboard. A label below the latest release (`1.6.99-test`) makes the update balloon offer that release. Rename the output to `dist/OmniPad-CE-b<n>-test-<topic>.elf`, with the label and topic in English, and remove copies it supersedes. `dist/` keeps the current release, the previous one, the current test build, and the two files the maintainer asked to keep: `OmniPad-PS5-1.0.4-original-do-autor.elf` (upstream) and `OmniPad-PS5-b32-estavel.elf`.
 - Release: only when the maintainer asks for one explicitly in the chat. Publishing is public and needs that OK every time.
   1. Bump `src/version.h`.
   2. Run `make -f ps5.mk clean`, then the full gate.
@@ -78,6 +78,7 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 
 - **A change for one controller or adapter must not degrade the ones that work.** The driver table only isolates USB pads: Bluetooth pads share one radio and one host, and a stored pad can take radio time from a connected one. A change to shared code (`src/bt/`, `bt_adapter.c`, `ps5_vpad.c`, `usb_hotplug.c`, the main loop) says which working controllers it can affect. It does not enter `main` until those were checked on the PS5, with reports/s measured from `/api/state` against the reference in `SPECS.md`.
 - **Never send any request to the console's internal Bluetooth radio** (MediaTek, vendor `0e8d`, or Marvell, vendor `1286`) beyond reading its device descriptor. Sharing it locks up the DualSense until the console restarts.
+- The payload and the dashboard reach only two outside hosts: GitHub, for the payload's own updates from this repository's latest release (`SPECS.md`, "Updates"), and the maintainer's diagnostics API, only when the user presses Send (`SPECS.md`, Decisions, 2026-11-06). Nothing else leaves the console. No telemetry.
 - Never inject into or patch system processes other than the existing `SceShellUI`/`SceShellCore` calls in `shellui_inject.c`. Do not revive the dropped `SceRemotePlay` route.
 - No warnings in the payload build. Fix the code, don't suppress the warning.
 - Never bypass the gate (`--no-verify` or similar), and never commit with it red.
@@ -104,6 +105,10 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 | `src/bt_sched.c` | HCI command queue and background search rule, apart from USB so host tests can run them |
 | `src/bt/` | Vendored Bluetooth host from AnyPad (see its README) |
 | `src/launcher.c` | The Media tab tile (`/user/app/OMNP00001`) |
+| `src/update.c` | Self-update: the latest GitHub release, its SHA-256 check, and the hand-over to the new copy through the loader |
+| `src/https.c` | HTTPS GETs over the console's `libSceHttp`, with the embedded roots; the PC build has none |
+| `src/json.c`, `src/sha256.c` | JSON reader and SHA-256 for `update.c` |
+| `certs/mozilla-roots.pem` | Mozilla root certificates, embedded in the ELF for the update check |
 | `src/web.c`, `web/index.html` | Dashboard server, HTTP API, and the single-file page (embedded at build time) |
 | `src/shellui_inject.c` | ptrace calls into SceShellUI/SceShellCore (PS button, profile bind) |
 | `src/log.c` | Log file, notifications |

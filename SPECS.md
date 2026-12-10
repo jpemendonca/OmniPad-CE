@@ -26,6 +26,7 @@ One process, with these threads:
 | USB readers | `usb_hotplug.c` | One per claimed USB pad. Keeps one IN transfer queued, parses through its driver, calls `vpad_update` |
 | Bluetooth worker | `bt_adapter.c` | Scans every 2 s for an adapter, brings it up, runs the host (`src/bt/host.c`) with `host_poll` every 10 ms, maps host pads to slots |
 | web | `web.c` | HTTP server for the dashboard and API |
+| update | `update.c` | Asks GitHub for the latest release, downloads and starts it when the user asks (see "Updates") |
 
 Shared state goes through `ps5_vpad.c` (`g_vpad_mutex`) and small mutex-guarded structs (`g_bt.lock`). The vendored host is not thread-safe: only the Bluetooth worker calls it. Other threads leave requests (`pair_req`, `forget_req`) for the worker to pick up.
 
@@ -50,9 +51,25 @@ Shared state goes through `ps5_vpad.c` (`g_vpad_mutex`) and small mutex-guarded 
 - Chip quirks: a CSR8510 clone (`0a12:0001` with a manufacturer other than `0x000A`) gets no background search and no LE scan while a pad is connected.
 - Recovery: if the adapter locks up and is still on its node with the same ids, it gets a USB reset (`USB_DEVICEENUMERATE`), up to 2 times, before the user is asked to replug it.
 
+### Updates
+
+The payload updates itself from this repository's latest GitHub release (`update.c`, maintainer, 10 Dec). The design is the one PS5 Download Manager shipped and walked on the PS5 the same day.
+
+1. 10 seconds after start, and every 6 hours, `GET https://api.github.com/repos/jpemendonca/OmniPad-CE/releases/latest`, with the certificate checked. Releases are never pre-releases, so this is the newest.
+2. A tag newer than `ANYPAD_VERSION` (numbers only, `v` optional, labels ignored) is an update, and a balloon at the top of the dashboard says so. Nothing happens until the user presses Update in it and confirms. The release must have `OmniPad-CE.elf` with a `sha256:` digest, which GitHub gives for every asset.
+3. It is downloaded into `/data/anypad/update/` without checking the certificate: the PS5 does not verify with the embedded roots, and its own list failed `release-assets.githubusercontent.com`, where GitHub sends the file (PS5 Download Manager, PS5, 10 Dec). The SHA-256 comes from `api.github.com`, whose certificate is checked, so a changed file is still refused (maintainer's choice, 10 Dec). The file is kept only if it starts with the ELF magic, has a plausible size (100 KB to 16 MB), and its SHA-256 matches. Otherwise it is deleted and the balloon says why.
+4. It is sent to the loader's elfldr on `127.0.0.1:9021`, the port payloads are sent to. The new copy starts and stops this one with the stop flag and the pid file, as when the user sends it by hand. The dashboard reloads when `/api/state` answers with another version or build, so it shows the new copy's page.
+5. Without elfldr on 9021, the file waits in `/data/anypad/update/`, and a notification and the balloon say to send it with the loader.
+
+An update is refused with `busy` while any slot holds a controller (maintainer, 10 Dec): the restart drops every pad, and the balloon asks to turn them off or unplug them first. The check runs again right before the hand-over, in case a pad connected during the download. There are no automatic updates and no setting for them. The balloon can be closed; it comes back on the next visit or the next version.
+
+HTTPS goes through the console's `libSceHttp` and `libSceSsl` (`https.c`), with no TLS library in the payload. The payload sees no certificate store of the console, so it loads the Mozilla roots in `certs/mozilla-roots.pem`, embedded at build time, as PEM with `sceHttpsLoadCert`. PS5 Download Manager learned on the console: GitHub's answers need a 64 KB header limit, `sceHttpsDisableOption` takes the process down (skipping the check is an SSL callback that accepts), and with the roots loaded `api.github.com` verifies. The library starts on the first check, not at start-up, and logs how much of its pools it used.
+
+What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5. The self-update reaches users only from the first release that contains it.
+
 ## Data on the console
 
-No network service or account is needed. The firmware is embedded at build time.
+No network service or account is needed. The update check is the one thing that goes online by itself (see "Updates"). The firmware is embedded at build time.
 
 | Path on the PS5 | What |
 |---|---|
@@ -60,6 +77,7 @@ No network service or account is needed. The firmware is embedded at build time.
 | `/data/anypad/omnipad.pid`, `/data/anypad/stop` | Single-instance control |
 | `/data/anypad/omnipad_bt.db` | Bluetooth link keys. It is not PR 18's `pads.db`, whose keys belong to the internal radio. |
 | `/data/anypad/maps/` | Per-pad Bluetooth profile settings |
+| `/data/anypad/update/` | A downloaded update, `OmniPad-CE.elf`, while it waits to be started |
 | `/data/anypad/remap.txt` | Button rules per controller model, one `vvvv:pppp a+b=c,d=e` per line; `a=none` turns a off |
 | `/user/app/OMNP00001/sce_sys/` | Media tab tile: `param.json` (category 65536, `deeplinkUri` `http://127.0.0.1:8105/start`) and `icon0.png` |
 
@@ -73,7 +91,7 @@ HTTP on port 8105 (`web.c`):
 | `GET /start` | The Media tab tile's page (`web/start.html`). Sent without `no-store`, so the browser can keep it. |
 | `GET /omnipad.appcache` | AppCache manifest of `/start`: `CACHE: /start`, `NETWORK: *`, and a comment with the version and an FNV-1a hash of the page. Sent without `no-store`. |
 | `GET /ping`, `GET /ping.gif` | `omnipad-ok` and a 1x1 GIF, with `Access-Control-Allow-Origin: *`. The start page asks both to learn that OmniPad is running. |
-| `GET /api/state` | Version, console language (`lang`), uptime, per slot (status, name, conn, battery, charging, battery_known, vid/pid, buttons, raw_buttons (before the rules of `remap.c`), raw_seen (pressed since the last read, cleared by reading), sticks, triggers, counters, idle release), and `bt` (state, adapter, address, pairing_left, paired, pads) |
+| `GET /api/state` | Version, console language (`lang`), uptime, per slot (status, name, conn, battery, charging, battery_known, vid/pid, buttons, raw_buttons (before the rules of `remap.c`), raw_seen (pressed since the last read, cleared by reading), sticks, triggers, counters, idle release), `bt` (state, adapter, address, pairing_left, paired, pads), and `update` (current, latest, available, state: `idle`, `checking`, `downloading`, `launching`, `manual` or `error`, error, loaded, total) |
 | `GET /api/status` | Older per-slot summary |
 | `GET /api/log[?since=N]` | Up to 32 KB of the log. `X-Log-Offset` says where the next read starts. |
 | `POST /api/pair?seconds=N` | Bluetooth search for N s. `0` stops it. |
@@ -82,11 +100,12 @@ HTTP on port 8105 (`web.c`):
 | `POST /api/remap?vid=N&pid=N&rules=l3%2Br3%3Dtouchpad` | Replace a model's rules, `rules=` empty clears them. `400` if not understood. |
 | `POST /api/press_ps?slot=N` | Simulate PS on a slot |
 | `POST /api/disconnect?slot=N` | Free a slot; `-1` frees all |
+| `POST /api/update` | Download the newer release and start it. `409` with `error` `busy` while a controller is connected, or with why there is nothing to do. |
 | `POST /api/exit` | Stop the payload |
 
 Rest mode (`rest.c`): any thread calls `rest_signal`. Everything that touches the system checks `rest_quiet()` first, and `main.c` releases every slot when `rest_take_resume()` fires.
 
-Notifications (`notify_ps5`, text through `ui_text`): started (with the IP), pad connected/disconnected (player = slot + 2), adapter ready or failed. Portuguese when the system language is 7 or 17, English otherwise.
+Notifications (`notify_ps5`, text through `ui_text`): started (with the IP), pad connected/disconnected (player = slot + 2), adapter ready or failed, updating, update waiting for the loader. Portuguese when the system language is 7 or 17, English otherwise.
 
 ## Tests
 
@@ -110,13 +129,15 @@ The 8BitDo Ultimate 2C has no row: it reports only when something changes, so it
 
 ## Secrets and config
 
-There are none. No `.env`, keys or accounts. The only external input is the Realtek firmware, which `tools/get-bt-firmware.sh` downloads into `firmware/` (gitignored). The build embeds it when it is present.
+There are none. No `.env`, keys or accounts. The external inputs are the Realtek firmware, which `tools/get-bt-firmware.sh` downloads into `firmware/` (gitignored) and the build embeds when it is present, and the Mozilla root certificates in `certs/mozilla-roots.pem` (`docs/THIRD_PARTY.md`).
 
 ## Releases
 
-GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
+GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. The self-update looks for `OmniPad-CE.elf` by that name in `releases/latest`, so the name stays and no release is a pre-release. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
 
 ## Decisions
+
+- **2026-12-10: OmniPad updates itself from GitHub** (maintainer), as PS5 Download Manager does. Only the user starts it, from the balloon, and only with no controller connected. The Mozilla roots are embedded so the release's SHA-256 comes over a checked connection (maintainer's choice over checking nothing).
 
 - **2026-12-04: a Support button on the dashboard** (maintainer). It opens a window with LivePix (Pix, from Brazil) and Ko-fi (card or PayPal), each with a QR code drawn by the page itself and, off the PS5, a link. Nothing is fetched: the user's phone opens the site. Ko-fi replaces Buy Me a Coffee.
 - **2026-12-05: OmniPad holds `/dev/klog` from start-up to shutdown** (issue 22). It takes one reader, and ps5debug-NG's logger took it between two pads, while its server on port 3232 sent nothing. The port 3232 server is now used only when another program held `/dev/klog` first. The cost: while OmniPad runs, no other program reads `/dev/klog`.
@@ -157,4 +178,4 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 - **2026-10-27: renamed to OmniPad CE**, the community continuation. Upstream has been inactive since early October 2026.
 - **2026-10-27: quiet period around rest mode** (`src/rest.c`). With a pad connected, OmniPad called into SceShellUI and SceShellCore and created a virtual pad at the instant the console woke up, and the console stayed on a grey screen or showed a system software error. Now, for 12 s after any rest signal (the main loop stopped for more than 3 s, or the system closed the sockets), OmniPad injects nothing, adds and removes no virtual pad, calls nothing in the system and runs no Bluetooth search. Bluetooth pads are dropped when the console goes to rest. Every slot is released when the quiet period ends, and USB pads come back on their next input.
 - **2026-10-27: the dashboard reopens its listening socket** when rest mode closes it. Before, the server thread spun on a dead socket after waking up.
-- **2026-10-27: the dashboard checks GitHub for a newer release**, at most every 6 h, and shows a banner.
+- **2026-10-27: the dashboard checks GitHub for a newer release**, at most every 6 h, and shows a banner. Replaced on 2026-12-10 by the payload's own check and the Update balloon (see "Updates").
