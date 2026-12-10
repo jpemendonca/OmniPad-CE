@@ -36,6 +36,7 @@ __pycache__/
 .env.local
 *.key
 *.pem
+!certs/mozilla-roots.pem
 *.secret
 
 # 4. Agentes de IA, Configurações de IDE e Metadados Internos

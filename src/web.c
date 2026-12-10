@@ -11,6 +11,7 @@
 #include "bt_adapter.h"
 #include "util.h"
 #include "capture.h"
+#include "update.h"
 #include "web_index.h"  /* generated from web/index.html by tools/embed_web.py */
 #include "web_start.h"  /* generated from web/start.html */
 
@@ -276,7 +277,7 @@ static void handle_client(int cfd)
         /* Live view for the dashboard, polled ~30 times per second: what each controller
          * is sending right now, plus counters the page turns into rates. */
         long now = now_ms();
-        char json[4096];
+        char json[6144];
         int jlen = snprintf(json, sizeof(json),
             "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime_ms\":%ld,\"now_ms\":%ld,\"slots\":[",
             ANYPAD_VERSION, ANYPAD_BUILD, ui_lang_code(), now - g_started_at, now);
@@ -305,6 +306,8 @@ static void handle_client(int cfd)
         }
         jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, "],\"bt\":");
         if (jlen < (int)sizeof(json)) jlen += bt_adapter_status_json(json + jlen, (int)sizeof(json) - jlen);
+        if (jlen < (int)sizeof(json)) jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, ",");
+        if (jlen < (int)sizeof(json)) jlen += upd_json(json + jlen, sizeof(json) - (size_t)jlen);
         if (jlen < (int)sizeof(json)) jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, "}");
         if (jlen >= (int)sizeof(json)) jlen = (int)sizeof(json) - 1;
 
@@ -376,6 +379,18 @@ static void handle_client(int cfd)
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 %s\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             ok ? "200 OK" : "400 Bad Request", strlen(body), body);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (req_is(req, "POST /api/update")) {
+        /* Refused with "busy" while a controller is connected; the page says why */
+        char err[192] = "", esc[400], body[480];
+        int ok = upd_start(err, sizeof(err));
+        json_escape(esc, sizeof(esc), err);
+        if (ok) snprintf(body, sizeof(body), "{\"status\":\"ok\"}");
+        else snprintf(body, sizeof(body), "{\"status\":\"refused\",\"error\":\"%s\"}", esc);
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 %s\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            ok ? "200 OK" : "409 Conflict", strlen(body), body);
         write(cfd, res, (size_t)res_len);
     }
     else if (strncmp(req, "POST /api/bt_forget", 19) == 0) {

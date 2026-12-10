@@ -46,6 +46,16 @@ USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
+## Mozilla root certificates
+
+`certs/mozilla-roots.pem` holds the root certificates Mozilla trusts for websites, as shipped by Ubuntu's `ca-certificates` package (version 20260601~26.04.1, 121 roots). The payload embeds them for the update check, because the PS5 gives a payload no certificate store of its own. Refresh the file from a current `ca-certificates` now and then:
+
+```bash
+cat /usr/share/ca-certificates/mozilla/*.crt > certs/mozilla-roots.pem
+```
+
+The certificate data is under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
+
 ## Media tab icon
 
 The controller glyph in `assets/launcher/icon0.png`, in `assets/icon128.png` (the PLK Payload Manager icon) and in the favicon of `web/index.html` is "sports_esports" from [Material Symbols](https://github.com/google/material-design-icons) by Google, under the Apache License 2.0.

@@ -11,13 +11,14 @@ GEN       := $(BUILD)/gen
 
 CFLAGS    := -std=c11 -Wall -Wextra -O2 -Isrc -I$(GEN)
 CFLAGS    += -DANYPAD_VERSION='"$(VERSION)"' -DANYPAD_BUILD=$(BUILD_NUM)
-LDLIBS    += -lScePad -lSceUserService -lSceSystemService -lSceAppInstUtil -ldl
+LDLIBS    += -lScePad -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceHttp -lSceSsl -lSceNet -ldl
 
 SRCS := src/util.c src/log.c src/ui_text.c src/profiles.c \
         src/usb_controllers.c src/pad_drivers.c src/usb_hotplug.c src/remap.c \
         src/bt_rtl.c src/bt_sched.c src/bt_adapter.c src/joycon_join.c src/launcher.c src/rest.c \
         src/bt/host.c src/bt/le.c src/bt/smp_crypto.c src/bt/bt_profiles.c src/bt/generic.c src/bt/crc32.c \
         src/shellui_inject.c src/ps5_vpad.c \
+        src/json.c src/sha256.c src/https.c src/update.c \
         src/web.c src/tcp_stream.c src/capture.c src/main.c
 
 OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
@@ -47,12 +48,22 @@ $(GEN)/web_start.h: web/start.html tools/embed_web.py
 
 $(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h
 
-# The label and number are compiled in: a stamp rebuilds main.o and web.o when they change
+# The label and number are compiled in: a stamp rebuilds every file that includes version.h when they
+# change. PS5 Download Manager left update.o out once, and a 1.1.99 test build compared GitHub's 1.2.0
+# with 1.2.0 (PS5, 10 Dec).
 $(GEN)/version.stamp: FORCE
 	@mkdir -p $(GEN)
 	@echo '$(VERSION) $(BUILD_NUM)' | cmp -s - $@ || echo '$(VERSION) $(BUILD_NUM)' > $@
 FORCE:
-$(BUILD)/main.o $(BUILD)/web.o: $(GEN)/version.stamp
+VERSIONED := $(patsubst src/%.c,$(BUILD)/%.o,$(shell grep -l '"version.h"' $(SRCS)))
+$(VERSIONED): $(GEN)/version.stamp
+
+# Root certificates for the update check (https.c): the payload sees no store of the console
+$(GEN)/certs_pem.h: certs/mozilla-roots.pem tools/embed_web.py
+	@mkdir -p $(GEN)
+	python3 tools/embed_web.py $< $@ CERTS_PEM
+
+$(BUILD)/https.o: $(GEN)/certs_pem.h
 
 # Realtek Bluetooth firmware from linux-firmware (tools/get-bt-firmware.sh), embedded when present
 RTL_DIR := firmware/rtl_bt
