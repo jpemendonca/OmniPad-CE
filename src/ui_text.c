@@ -5,7 +5,7 @@ int sceSystemServiceParamGetInt(int param_id, int *value);
 #define SYSTEM_PARAM_LANG 1
 #endif
 
-static const char *const k_codes[UI_LANG_COUNT] = { "en", "pt", "es", "fr", "de", "ru", "ja" };
+static const char *const k_codes[UI_LANG_COUNT] = { "en", "pt", "es", "fr", "de", "ru", "ja", "zh" };
 
 static const char *const k_text[UI_LANG_COUNT][UI_COUNT] = {
     [UI_EN] = {
@@ -106,6 +106,20 @@ static const char *const k_text[UI_LANG_COUNT][UI_COUNT] = {
         [UI_JC_NEED_LEFT] = "OmniPad: 右のJoy-Conを接続しました。左のJoy-Conのシンクロボタンを接続するまで長押ししてください",
         [UI_JC_CONFIRM_B] = "OmniPad: Joy-Conを接続しました。プロフィールを選び、AではなくB（下のボタン）で決定してください",
     },
+    [UI_ZH] = {
+        [UI_RUNNING] = "OmniPad %s 运行中。面板：媒体页",
+        [UI_RUNNING_IP] = "OmniPad %s 运行中。面板：媒体页，或用手机访问 http://%s:%d",
+        [UI_PAD_CONNECTED] = "OmniPad：%s 已连接（玩家 %d）",
+        [UI_PAD_DISCONNECTED] = "OmniPad：手柄已断开（玩家 %d）",
+        [UI_CONTROLLER] = "手柄",
+        [UI_BT_READY] = "OmniPad：蓝牙适配器就绪。请让手柄进入配对模式（DS4：Share + PS）",
+        [UI_BT_PAIRED] = "OmniPad：手柄已配对。请按一下手柄上的按键",
+        [UI_BT_LOCKED] = "OmniPad：蓝牙适配器卡住了。请拔下再插上",
+        [UI_BT_NO_START] = "OmniPad：蓝牙适配器没能启动。请拔下再插上，或查看面板",
+        [UI_JC_NEED_RIGHT] = "OmniPad：左 Joy-Con 已连接。现在按住右 Joy-Con 的同步键直到连上",
+        [UI_JC_NEED_LEFT] = "OmniPad：右 Joy-Con 已连接。现在按住左 Joy-Con 的同步键直到连上",
+        [UI_JC_CONFIRM_B] = "OmniPad：Joy-Con 已连接。请选择配置，用 B（下面那个键）确认，不是 A",
+    },
 };
 
 ui_lang_t ui_lang_from_system(int system_lang)
@@ -117,6 +131,7 @@ ui_lang_t ui_lang_from_system(int system_lang)
     case 4:                     return UI_DE;
     case 7: case 17:            return UI_PT;   /* Portugal, Brazil */
     case 8:                     return UI_RU;
+    case 10: case 11:           return UI_ZH;   /* Traditional and Simplified both read the Simplified text */
     default:                    return UI_EN;
     }
 }

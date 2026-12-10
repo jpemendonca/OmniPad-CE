@@ -70,7 +70,7 @@ static void test_ui_lang_from_system_knownValues_pickTheLanguage(void)
     /* arrange */
     static const struct { int system; ui_lang_t want; } table[] = {
         { 0, UI_JA }, { 1, UI_EN }, { 18, UI_EN }, { 2, UI_FR }, { 22, UI_FR }, { 3, UI_ES }, { 20, UI_ES },
-        { 4, UI_DE }, { 7, UI_PT }, { 17, UI_PT }, { 8, UI_RU },
+        { 4, UI_DE }, { 7, UI_PT }, { 17, UI_PT }, { 8, UI_RU }, { 10, UI_ZH }, { 11, UI_ZH },
     };
 
     for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
@@ -84,8 +84,8 @@ static void test_ui_lang_from_system_knownValues_pickTheLanguage(void)
 
 static void test_ui_lang_from_system_noTranslation_isEnglish(void)
 {
-    /* arrange: Italian, Dutch, Korean, Chinese, Polish, an unknown value */
-    static const int others[] = { 5, 6, 9, 10, 11, 16, 99, -1 };
+    /* arrange: Italian, Dutch, Korean, Polish, an unknown value */
+    static const int others[] = { 5, 6, 9, 16, 99, -1 };
 
     for (size_t i = 0; i < sizeof others / sizeof others[0]; i++) {
         /* act */

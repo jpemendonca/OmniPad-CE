@@ -19,7 +19,7 @@ typedef enum {
     UI_COUNT
 } ui_msg_t;
 
-typedef enum { UI_EN, UI_PT, UI_ES, UI_FR, UI_DE, UI_RU, UI_JA, UI_LANG_COUNT } ui_lang_t;
+typedef enum { UI_EN, UI_PT, UI_ES, UI_FR, UI_DE, UI_RU, UI_JA, UI_ZH, UI_LANG_COUNT } ui_lang_t;
 
 /* The text of msg in the console's language. */
 const char *ui_text(ui_msg_t msg);
