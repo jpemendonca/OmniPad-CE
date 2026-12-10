@@ -260,11 +260,16 @@
     .diag textarea { width: 100%; height: 160px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--log-text); background: var(--log-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; }
     .diag textarea#reportMsg { height: 90px; margin-top: 6px; font-family: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); }
 
-    /* New release on GitHub */
-    .update { display: none; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); font-size: 14px; font-weight: 600; }
-    .update.show { display: flex; }
-    .update a { color: inherit; font-weight: 800; }
-    html.tv .update { font-size: 18px; }
+    /* The update balloon: at the top, and it stays in view while the page scrolls, until it is used or closed */
+    .upd-toast { position: sticky; top: 10px; z-index: 40; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin: 0 auto 14px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--panel); color: var(--accent-text); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-size: 14px; font-weight: 600; }
+    .upd-toast[hidden] { display: none; }
+    .upd-toast.bad { color: var(--bad); border-color: var(--bad); border-radius: 14px; }
+    .upd-toast p { min-width: 0; }
+    .upd-toast .upd-go { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; }
+    .upd-toast .upd-x { flex: none; min-height: 34px; padding: 4px 10px; border: 0; background: none; color: inherit; font-size: 18px; opacity: 0.75; }
+    .upd-toast button[hidden] { display: none; }
+    html.tv .upd-toast { font-size: 18px; padding: 8px 8px 8px 20px; }
+    html.tv .upd-toast .upd-go, html.tv .upd-toast .upd-x { min-height: 48px; font-size: 18px; }
 
     /* First steps, while no controller is connected */
     .start { margin-bottom: 16px; }
@@ -363,7 +368,7 @@
     </header>
 
     <div class="banner" id="offline"></div>
-    <div class="update" id="update"><span id="updText"></span><a id="updLink" target="_blank" rel="noopener"></a></div>
+    <div class="upd-toast" id="updBar" role="status" hidden><p id="updText"></p><button type="button" class="upd-go" id="updGo"></button><button type="button" class="upd-x" id="updX">×</button></div>
 
     <div class="status" id="status">
       <div class="st-main"><span class="led" id="stLed"></span><span id="stText"></span></div>
@@ -579,7 +584,12 @@
         btPairing: () => 'Procurando controles em modo de pareamento…',
         btPair: 'Parear controle', btCancel: 'Parar busca', btWait: 'Enviando…', btForget: 'Esquecer pareados',
         confirmForget: 'Esquecer todos os controles pareados? Eles vão precisar ser pareados de novo.',
-        upd: (v) => `Nova versão do OmniPad CE disponível: ${v}.`, updLink: 'Ver e baixar',
+        updAvail: (v) => `Nova versão ${v} do OmniPad CE disponível`, updGo: 'Atualizar', updRetry: 'Tentar de novo', updClose: 'Fechar',
+        updDownloading: (v, p) => `Baixando o OmniPad CE ${v}… ${p}`, updLaunching: (v) => `Iniciando o OmniPad CE ${v}. Os controles e esta página voltam em alguns segundos.`,
+        updManual: (v) => `O OmniPad CE ${v} foi baixado, mas o seu loader não o iniciou. Envie /data/anypad/update/OmniPad-CE.elf pelo seu loader.`,
+        updError: (v, e) => `O OmniPad CE ${v} não foi instalado: ${e}`, updFailed: (e) => `A atualização não começou: ${e}`,
+        updBusy: 'Desligue ou desconecte os controles antes de atualizar. A atualização reinicia o OmniPad e eles cairiam.',
+        updConfirm: (v) => `Atualizar para o OmniPad CE ${v}? O OmniPad baixa a versão nova do GitHub e reinicia. Esta página volta em alguns segundos.`,
         stOn: 'OmniPad rodando', stOff: 'Sem resposta do OmniPad',
         pads: (n) => n === 0 ? 'Nenhum controle' : n === 1 ? '1 controle' : `${n} controles`,
         btShort: { 'no adapter': 'Bluetooth: sem adaptador', starting: 'Bluetooth: iniciando', ready: 'Bluetooth: pronto', stopping: 'Bluetooth: parando' },
@@ -642,7 +652,12 @@
         btPairing: () => 'Looking for controllers in pairing mode…',
         btPair: 'Pair controller', btCancel: 'Stop search', btWait: 'Sending…', btForget: 'Forget paired',
         confirmForget: 'Forget every paired controller? They will need to be paired again.',
-        upd: (v) => `A new OmniPad CE version is available: ${v}.`, updLink: 'See and download',
+        updAvail: (v) => `OmniPad CE ${v} is available`, updGo: 'Update', updRetry: 'Try again', updClose: 'Close',
+        updDownloading: (v, p) => `Downloading OmniPad CE ${v}… ${p}`, updLaunching: (v) => `Starting OmniPad CE ${v}. Controllers and this page come back in a few seconds.`,
+        updManual: (v) => `OmniPad CE ${v} is downloaded, but your loader did not start it. Send /data/anypad/update/OmniPad-CE.elf with your loader.`,
+        updError: (v, e) => `OmniPad CE ${v} was not installed: ${e}`, updFailed: (e) => `The update did not start: ${e}`,
+        updBusy: 'Turn off or unplug the controllers before updating. The update restarts OmniPad and they would drop.',
+        updConfirm: (v) => `Update to OmniPad CE ${v}? OmniPad downloads the new version from GitHub and restarts. This page comes back in a few seconds.`,
         stOn: 'OmniPad running', stOff: 'No response from OmniPad',
         pads: (n) => n === 0 ? 'No controller' : n === 1 ? '1 controller' : `${n} controllers`,
         btShort: { 'no adapter': 'Bluetooth: no adapter', starting: 'Bluetooth: starting', ready: 'Bluetooth: ready', stopping: 'Bluetooth: stopping' },
@@ -705,7 +720,12 @@
         btPairing: () => 'Buscando mandos en modo de emparejamiento…',
         btPair: 'Emparejar mando', btCancel: 'Detener búsqueda', btWait: 'Enviando…', btForget: 'Olvidar emparejados',
         confirmForget: '¿Olvidar todos los mandos emparejados? Habrá que emparejarlos otra vez.',
-        upd: (v) => `Hay una nueva versión de OmniPad CE: ${v}.`, updLink: 'Ver y descargar',
+        updAvail: (v) => `Nueva versión ${v} de OmniPad CE disponible`, updGo: 'Actualizar', updRetry: 'Reintentar', updClose: 'Cerrar',
+        updDownloading: (v, p) => `Descargando OmniPad CE ${v}… ${p}`, updLaunching: (v) => `Iniciando OmniPad CE ${v}. Los mandos y esta página vuelven en unos segundos.`,
+        updManual: (v) => `OmniPad CE ${v} se descargó, pero tu loader no lo inició. Envía /data/anypad/update/OmniPad-CE.elf con tu loader.`,
+        updError: (v, e) => `OmniPad CE ${v} no se instaló: ${e}`, updFailed: (e) => `La actualización no empezó: ${e}`,
+        updBusy: 'Apaga o desconecta los mandos antes de actualizar. La actualización reinicia OmniPad y se caerían.',
+        updConfirm: (v) => `¿Actualizar a OmniPad CE ${v}? OmniPad descarga la versión nueva de GitHub y se reinicia. Esta página vuelve en unos segundos.`,
         stOn: 'OmniPad en marcha', stOff: 'Sin respuesta de OmniPad',
         pads: (n) => n === 0 ? 'Ningún mando' : n === 1 ? '1 mando' : `${n} mandos`,
         btShort: { 'no adapter': 'Bluetooth: sin adaptador', starting: 'Bluetooth: iniciando', ready: 'Bluetooth: listo', stopping: 'Bluetooth: deteniendo' },
@@ -768,7 +788,12 @@
         btPairing: () => 'Recherche de manettes en mode d’appairage…',
         btPair: 'Appairer une manette', btCancel: 'Arrêter la recherche', btWait: 'Envoi…', btForget: 'Oublier les appairées',
         confirmForget: 'Oublier toutes les manettes appairées ? Il faudra les appairer à nouveau.',
-        upd: (v) => `Une nouvelle version d’OmniPad CE est disponible : ${v}.`, updLink: 'Voir et télécharger',
+        updAvail: (v) => `OmniPad CE ${v} est disponible`, updGo: 'Mettre à jour', updRetry: 'Réessayer', updClose: 'Fermer',
+        updDownloading: (v, p) => `Téléchargement d’OmniPad CE ${v}… ${p}`, updLaunching: (v) => `Démarrage d’OmniPad CE ${v}. Les manettes et cette page reviennent dans quelques secondes.`,
+        updManual: (v) => `OmniPad CE ${v} est téléchargé, mais votre loader ne l’a pas lancé. Envoyez /data/anypad/update/OmniPad-CE.elf avec votre loader.`,
+        updError: (v, e) => `OmniPad CE ${v} n’a pas été installé : ${e}`, updFailed: (e) => `La mise à jour n’a pas démarré : ${e}`,
+        updBusy: 'Éteignez ou débranchez les manettes avant la mise à jour. Elle redémarre OmniPad et les manettes seraient déconnectées.',
+        updConfirm: (v) => `Passer à OmniPad CE ${v} ? OmniPad télécharge la nouvelle version depuis GitHub et redémarre. Cette page revient dans quelques secondes.`,
         stOn: 'OmniPad actif', stOff: 'Pas de réponse d’OmniPad',
         pads: (n) => n === 0 ? 'Aucune manette' : n === 1 ? '1 manette' : `${n} manettes`,
         btShort: { 'no adapter': 'Bluetooth : pas d’adaptateur', starting: 'Bluetooth : démarrage', ready: 'Bluetooth : prêt', stopping: 'Bluetooth : arrêt' },
@@ -831,7 +856,12 @@
         btPairing: () => 'Suche Controller im Kopplungsmodus…',
         btPair: 'Controller koppeln', btCancel: 'Suche stoppen', btWait: 'Sende…', btForget: 'Kopplungen löschen',
         confirmForget: 'Alle gekoppelten Controller vergessen? Sie müssen dann neu gekoppelt werden.',
-        upd: (v) => `Neue OmniPad-CE-Version verfügbar: ${v}.`, updLink: 'Ansehen und laden',
+        updAvail: (v) => `OmniPad CE ${v} ist verfügbar`, updGo: 'Aktualisieren', updRetry: 'Erneut versuchen', updClose: 'Schließen',
+        updDownloading: (v, p) => `OmniPad CE ${v} wird heruntergeladen… ${p}`, updLaunching: (v) => `OmniPad CE ${v} wird gestartet. Controller und diese Seite sind in ein paar Sekunden zurück.`,
+        updManual: (v) => `OmniPad CE ${v} ist heruntergeladen, aber dein Loader hat es nicht gestartet. Sende /data/anypad/update/OmniPad-CE.elf mit deinem Loader.`,
+        updError: (v, e) => `OmniPad CE ${v} wurde nicht installiert: ${e}`, updFailed: (e) => `Das Update ist nicht gestartet: ${e}`,
+        updBusy: 'Schalte die Controller aus oder zieh sie ab, bevor du aktualisierst. Das Update startet OmniPad neu, und sie würden getrennt.',
+        updConfirm: (v) => `Auf OmniPad CE ${v} aktualisieren? OmniPad lädt die neue Version von GitHub und startet neu. Diese Seite ist in ein paar Sekunden zurück.`,
         stOn: 'OmniPad läuft', stOff: 'Keine Antwort von OmniPad',
         pads: (n) => n === 0 ? 'Kein Controller' : n === 1 ? '1 Controller' : `${n} Controller`,
         btShort: { 'no adapter': 'Bluetooth: kein Adapter', starting: 'Bluetooth: startet', ready: 'Bluetooth: bereit', stopping: 'Bluetooth: stoppt' },
@@ -894,7 +924,12 @@
         btPairing: () => 'Поиск контроллеров в режиме сопряжения…',
         btPair: 'Сопрячь контроллер', btCancel: 'Остановить поиск', btWait: 'Отправка…', btForget: 'Забыть сопряжённые',
         confirmForget: 'Забыть все сопряжённые контроллеры? Их придётся сопрягать заново.',
-        upd: (v) => `Доступна новая версия OmniPad CE: ${v}.`, updLink: 'Посмотреть и скачать',
+        updAvail: (v) => `Доступна новая версия OmniPad CE ${v}`, updGo: 'Обновить', updRetry: 'Повторить', updClose: 'Закрыть',
+        updDownloading: (v, p) => `Загрузка OmniPad CE ${v}… ${p}`, updLaunching: (v) => `Запуск OmniPad CE ${v}. Контроллеры и эта страница вернутся через несколько секунд.`,
+        updManual: (v) => `OmniPad CE ${v} загружен, но ваш загрузчик его не запустил. Отправьте /data/anypad/update/OmniPad-CE.elf через ваш загрузчик.`,
+        updError: (v, e) => `OmniPad CE ${v} не установлен: ${e}`, updFailed: (e) => `Обновление не началось: ${e}`,
+        updBusy: 'Перед обновлением выключите или отключите контроллеры. Обновление перезапускает OmniPad, и они отключатся.',
+        updConfirm: (v) => `Обновить до OmniPad CE ${v}? OmniPad загрузит новую версию с GitHub и перезапустится. Страница вернётся через несколько секунд.`,
         stOn: 'OmniPad работает', stOff: 'OmniPad не отвечает',
         pads: (n) => n === 0 ? 'Нет контроллеров' : n === 1 ? '1 контроллер' : `${n} контроллера`,
         btShort: { 'no adapter': 'Bluetooth: нет адаптера', starting: 'Bluetooth: запуск', ready: 'Bluetooth: готов', stopping: 'Bluetooth: остановка' },
@@ -957,7 +992,12 @@
         btPairing: () => 'ペアリングモードのコントローラーを探しています…',
         btPair: 'コントローラーをペアリング', btCancel: '検索を停止', btWait: '送信中…', btForget: 'ペアリングを削除',
         confirmForget: 'ペアリング済みのコントローラーをすべて削除しますか? 再度ペアリングが必要になります。',
-        upd: (v) => `OmniPad CEの新しいバージョンがあります: ${v}。`, updLink: '見る・ダウンロード',
+        updAvail: (v) => `OmniPad CE ${v} が利用できます`, updGo: 'アップデート', updRetry: '再試行', updClose: '閉じる',
+        updDownloading: (v, p) => `OmniPad CE ${v} をダウンロード中… ${p}`, updLaunching: (v) => `OmniPad CE ${v} を起動しています。コントローラーとこのページは数秒で戻ります。`,
+        updManual: (v) => `OmniPad CE ${v} をダウンロードしましたが、ローダーが起動しませんでした。ローダーで /data/anypad/update/OmniPad-CE.elf を送信してください。`,
+        updError: (v, e) => `OmniPad CE ${v} をインストールできませんでした: ${e}`, updFailed: (e) => `アップデートを開始できませんでした: ${e}`,
+        updBusy: 'アップデートの前にコントローラーの電源を切るか、取り外してください。アップデートで OmniPad が再起動し、接続が切れます。',
+        updConfirm: (v) => `OmniPad CE ${v} にアップデートしますか？ OmniPad が GitHub から新しいバージョンをダウンロードして再起動します。このページは数秒で戻ります。`,
         stOn: 'OmniPad動作中', stOff: 'OmniPadから応答なし',
         pads: (n) => n === 0 ? 'コントローラーなし' : n === 1 ? 'コントローラー 1台' : `コントローラー ${n}台`,
         btShort: { 'no adapter': 'Bluetooth: アダプターなし', starting: 'Bluetooth: 起動中', ready: 'Bluetooth: 準備完了', stopping: 'Bluetooth: 停止中' },
@@ -1381,6 +1421,7 @@
 
     function render(d) {
       renderBt(d.bt);
+      renderUpdate();
       renderStatus(d);
       $('ver').textContent = `v${d.version} · build ${d.build} · ${T.up} ${fmtDur(d.uptime_ms)}`;
       $('foot').textContent = `OmniPad CE v${d.version} (build ${d.build})`;
@@ -1472,6 +1513,7 @@
     }
 
     let lastOk = performance.now();
+    let pageBuild = '';
 
     async function pollState() {
       if (document.hidden) { setTimeout(pollState, 500); return; }
@@ -1484,9 +1526,11 @@
         const d = await res.json();
         const t = performance.now();
         d.slots.forEach((s, i) => pushHist(i, t, s));
-        const first = !last;
+        /* After an update the new copy answers with another version: reload to get its page (PS5 Download Manager, 10 Dec) */
+        const build = d.version + '/' + d.build;
+        if (pageBuild && build !== pageBuild) { location.reload(); return; }
+        pageBuild = build;
         last = d; failures = 0; lastOk = t; setLink('ok');
-        if (first) checkUpdate();
         if (langFollowsConsole && I18N[d.lang]) {
           langFollowsConsole = false;
           if (d.lang !== lang) { lang = d.lang; applyLang(); }
@@ -1580,46 +1624,38 @@
       setTimeout(pollLog, LOG_EVERY_MS);
     }
 
-    /* ---------- update check ---------- */
-    /* Asks GitHub for the latest release at most every 6 hours (its API allows 60 requests an
-     * hour per address) and shows a banner when it is newer than the running build */
-    const RELEASES_API = 'https://api.github.com/repos/jpemendonca/OmniPad-CE/releases/latest';
-    const UPDATE_EVERY_MS = 6 * 3600 * 1000;
-    let latest = null;   // { tag, url }
-
-    function verParts(v) {
-      const m = String(v || '').match(/(\d+)\.(\d+)\.(\d+)/);
-      return m ? m.slice(1, 4).map(Number) : null;
-    }
-    function isNewer(a, b) {
-      if (!a || !b) return false;
-      for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-      return false;
+    /* ---------- self-update (SPECS "Updates"): the payload asks GitHub, the page offers it ---------- */
+    let updClosed = '';   // the version whose balloon was closed: it comes back on the next visit or version
+    function updText(u) {
+      const v = u.latest;
+      if (u.state === 'downloading') return T.updDownloading(v, u.total > 0 ? Math.floor(u.loaded * 100 / u.total) + '%' : Math.round(u.loaded / 1024) + ' KB');
+      if (u.state === 'launching') return T.updLaunching(v);
+      if (u.state === 'manual') return T.updManual(v);
+      if (u.state === 'error') return u.error === 'busy' ? T.updBusy : T.updError(v, u.error);
+      return T.updAvail(v);
     }
     function renderUpdate() {
-      const show = latest && last && isNewer(verParts(latest.tag), verParts(last.version));
-      $('update').classList.toggle('show', !!show);
-      if (!show) return;
-      $('updText').textContent = T.upd(latest.tag);
-      $('updLink').textContent = T.updLink;
-      $('updLink').href = latest.url;
+      const u = last && last.update, bar = $('updBar');
+      const working = u && (u.state === 'downloading' || u.state === 'launching');
+      const shown = !!u && u.available && (working || u.state === 'manual' || u.state === 'error' || updClosed !== u.latest);
+      bar.hidden = !shown;
+      if (!shown) return;
+      bar.classList.toggle('bad', u.state === 'error' || u.state === 'manual');
+      $('updText').textContent = updText(u);
+      $('updGo').hidden = working;
+      $('updGo').textContent = u.state === 'error' || u.state === 'manual' ? T.updRetry : T.updGo;
+      $('updX').hidden = working;
+      $('updX').setAttribute('aria-label', T.updClose); $('updX').title = T.updClose;
     }
-    async function checkUpdate() {
+    async function startUpdate() {
+      const u = last && last.update;
+      if (!u || !confirm(T.updConfirm(u.latest))) return;
       try {
-        const saved = JSON.parse(load('omnipad.latest', 'null'));
-        if (saved && Date.now() - saved.at < UPDATE_EVERY_MS) latest = saved;
-      } catch (e) { /* nothing saved */ }
-      if (!latest) {
-        try {
-          const res = await fetch(RELEASES_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
-          if (res.ok) {
-            const j = await res.json();
-            latest = { tag: j.tag_name, url: j.html_url, at: Date.now() };
-            save('omnipad.latest', JSON.stringify(latest));
-          }
-        } catch (e) { /* no internet: no banner */ }
-      }
-      renderUpdate();
+        const res = await fetch('/api/update', { method: 'POST' });
+        if (res.ok) return;
+        const j = await res.json();
+        alert(j.error === 'busy' ? T.updBusy : T.updFailed(j.error || res.status));
+      } catch (e) { alert(T.updFailed(e.message)); }
     }
 
     /* ---------- diagnostics ---------- */
@@ -1998,6 +2034,8 @@
       });
       $('btnBtForget').addEventListener('click', () => { if (confirm(T.confirmForget)) post('/api/bt_forget'); });
       $('btnSupport').addEventListener('click', showSupport);
+      $('updGo').addEventListener('click', startUpdate);
+      $('updX').addEventListener('click', () => { updClosed = last && last.update ? last.update.latest : ''; renderUpdate(); });
       $('supportFoot').addEventListener('click', showSupport);
       $('btnSupClose').addEventListener('click', hideSupport);
       $('supBack').addEventListener('click', e => { if (e.target === $('supBack')) hideSupport(); });
