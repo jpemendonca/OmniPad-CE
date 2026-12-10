@@ -123,6 +123,44 @@ static int parse_ps3_stick(const uint8_t *data, size_t len, pad_state_t *st)
     return 1;
 }
 
+/* GameSir G7 SE in its HID mode (3537:1082), from its report descriptor (report 97TR): report 0x05,
+ * 15 buttons in two bytes, the hat in the low nibble of byte 3 (15 = centred), X, Y, Z, Rz, then
+ * brake (L2) and accelerator (R2). The buttons follow the Linux gamepad order A, B, C, X, Y, Z, L1,
+ * R1, L2, R2, Select, Start, Home, L3, R3. Read as XInput, the hat and the sticks became buttons and
+ * the triggers pressed PS. Its report 0x02 carries volume keys, not input. */
+#define GAMESIR_HID_REPORT 10
+
+static int parse_gamesir_hid(const uint8_t *data, size_t len, pad_state_t *st)
+{
+    static const struct { uint8_t bit; uint32_t button; } k_buttons[] = {
+        { 0, PAD_BTN_CROSS }, { 1, PAD_BTN_CIRCLE }, { 3, PAD_BTN_SQUARE }, { 4, PAD_BTN_TRIANGLE },
+        { 6, PAD_BTN_L1 }, { 7, PAD_BTN_R1 }, { 8, PAD_BTN_L2 }, { 9, PAD_BTN_R2 },
+        { 10, PAD_BTN_SHARE }, { 11, PAD_BTN_OPTIONS }, { 12, PAD_BTN_PS }, { 13, PAD_BTN_L3 }, { 14, PAD_BTN_R3 },
+    };
+    static const uint32_t k_hat[8] = { PAD_DPAD_UP, PAD_DPAD_UP | PAD_DPAD_RIGHT, PAD_DPAD_RIGHT,
+                                       PAD_DPAD_DOWN | PAD_DPAD_RIGHT, PAD_DPAD_DOWN,
+                                       PAD_DPAD_DOWN | PAD_DPAD_LEFT, PAD_DPAD_LEFT, PAD_DPAD_UP | PAD_DPAD_LEFT };
+
+    if (len > 0 && data[0] != 0x05) return PAD_PARSE_STATUS;
+    if (len < GAMESIR_HID_REPORT) return 0;
+    pad_state_neutral(st);
+    uint32_t b = (uint32_t)data[1] | (uint32_t)data[2] << 8;
+    for (size_t i = 0; i < sizeof(k_buttons) / sizeof(k_buttons[0]); i++)
+        if (b & (1u << k_buttons[i].bit)) st->buttons |= k_buttons[i].button;
+    if ((data[3] & 0x0f) < 8) st->buttons |= k_hat[data[3] & 0x0f];
+    st->lx = data[4];
+    st->ly = data[5];
+    st->rx = data[6];
+    st->ry = data[7];
+    st->l2 = data[8];
+    st->r2 = data[9];
+    if (st->buttons & PAD_BTN_L2) st->l2 = st->l2 ? st->l2 : 255;
+    if (st->buttons & PAD_BTN_R2) st->r2 = st->r2 ? st->r2 : 255;
+    if (st->l2 >= PAD_TRIGGER_DIGITAL_THRESHOLD) st->buttons |= PAD_BTN_L2;
+    if (st->r2 >= PAD_TRIGGER_DIGITAL_THRESHOLD) st->buttons |= PAD_BTN_R2;
+    return 1;
+}
+
 /* Recognised by VID/PID. Exact entries must come before the vendor-wide (pid 0) entry of
  * the same vendor: the first match wins. */
 static const pad_driver_t k_drivers[] = {
@@ -165,6 +203,7 @@ static const pad_driver_t k_drivers[] = {
      * Series cable does. Read as XInput, its GIP keep-alive held seven buttons, Create among them (the
      * console took screenshots), and its counter climbed on the left stick (report 89RJ). */
     { 0x3537, 0x1075, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
+    { 0x3537, 0x1082, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, WIRED,  0, 0, parse_gamesir_hid, NULL },
     { 0x3537, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x0e8f, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x1a34, 0xf517, "Machenike 2.4G Wireless Dongle", CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL,

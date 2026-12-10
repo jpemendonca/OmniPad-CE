@@ -47,7 +47,8 @@ static const expect_t k_expect[] = {
     { 0x045e, 0x0b13, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x045e, 0x02ea, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x3537, 0x1075, 0, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
-    { 0x3537, 0x1082, 0, "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
+    { 0x3537, 0x1082, 0, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
+    { 0x3537, 0x1234, 0, "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x045e, 0x0719, 1, "Xbox 360 Wireless Receiver",     CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, 0, 0 },
     { 0x054c, 0x09cc, 0, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
     { 0x054c, 0x0268, 0, "Sony DualShock 3 (USB)",         CTRL_SONY_DS3,    CONN_USB_WIRED,      0,     0, 0 },
@@ -551,6 +552,83 @@ static void test_t248x_otherReport_isStatus(void)
     CHECK(parsed == PAD_PARSE_STATUS, "not input and not unknown, got %d", parsed);
 }
 
+/* ---- GameSir G7 SE in HID mode (3537:1082): reports from 97TR, laid out from its descriptor ---- */
+
+static int parse_gs(const char *hex, pad_state_t *st)
+{
+    uint8_t buf[64];
+    size_t len = parse_hex(hex, buf, sizeof(buf));
+    pad_state_neutral(st);
+    return pad_driver_parse(pad_driver_lookup(0x3537, 0x1082), buf, len, st);
+}
+
+static void test_gamesirHid_atRest_pressesNothing(void)
+{
+    /* arrange: read as XInput, this held four buttons and pushed the left stick */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_gs("05 00 00 0f 80 80 80 80 00 00", &st);
+
+    /* assert */
+    CHECK(parsed == 1 && st.buttons == 0, "nothing is held at rest, got 0x%08x", st.buttons);
+    CHECK(st.lx == 128 && st.ly == 128 && st.rx == 128 && st.ry == 128, "sticks centred, got %d,%d %d,%d", st.lx, st.ly, st.rx, st.ry);
+    CHECK(st.l2 == 0 && st.r2 == 0, "triggers released");
+}
+
+static void test_gamesirHid_buttonsAndHat_areRead(void)
+{
+    /* arrange */
+    pad_state_t st;
+
+    /* act: A, Y, L1, R1, Select, Home, L3, R3, then the hat down */
+    parse_gs("05 01 00 0f 80 80 80 80 00 00", &st); uint32_t a = st.buttons;
+    parse_gs("05 10 00 0f 80 80 80 80 00 00", &st); uint32_t y = st.buttons;
+    parse_gs("05 40 00 0f 80 80 80 80 00 00", &st); uint32_t l1 = st.buttons;
+    parse_gs("05 80 00 0f 80 80 80 80 00 00", &st); uint32_t r1 = st.buttons;
+    parse_gs("05 00 04 0f 80 80 80 80 00 00", &st); uint32_t sel = st.buttons;
+    parse_gs("05 00 10 0f 80 80 80 80 00 00", &st); uint32_t home = st.buttons;
+    parse_gs("05 00 20 0f 80 80 80 80 00 00", &st); uint32_t l3 = st.buttons;
+    parse_gs("05 00 40 0f 80 80 80 80 00 00", &st); uint32_t r3 = st.buttons;
+    parse_gs("05 00 00 04 80 80 80 80 00 00", &st); uint32_t down = st.buttons;
+
+    /* assert */
+    CHECK(a == PAD_BTN_CROSS, "A is cross, got 0x%08x", a);
+    CHECK(y == PAD_BTN_TRIANGLE, "Y is triangle, got 0x%08x", y);
+    CHECK(l1 == PAD_BTN_L1 && r1 == PAD_BTN_R1, "bumpers, got 0x%08x 0x%08x", l1, r1);
+    CHECK(sel == PAD_BTN_SHARE, "Select is Create, got 0x%08x", sel);
+    CHECK(home == PAD_BTN_PS, "Home is PS, got 0x%08x", home);
+    CHECK(l3 == PAD_BTN_L3 && r3 == PAD_BTN_R3, "stick clicks, got 0x%08x 0x%08x", l3, r3);
+    CHECK(down == PAD_DPAD_DOWN, "hat down, got 0x%08x", down);
+}
+
+static void test_gamesirHid_sticksAndTriggers_areRead(void)
+{
+    /* arrange: both sticks moved, both triggers pulled; XInput read this as PS held */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_gs("05 00 03 0f ff 86 47 0d d9 ff", &st);
+
+    /* assert */
+    CHECK(parsed == 1, "parsed");
+    CHECK(st.lx == 0xff && st.ly == 0x86 && st.rx == 0x47 && st.ry == 0x0d, "sticks, got %d,%d %d,%d", st.lx, st.ly, st.rx, st.ry);
+    CHECK(st.l2 == 0xd9 && st.r2 == 0xff, "triggers analog, got %d %d", st.l2, st.r2);
+    CHECK(st.buttons == (PAD_BTN_L2 | PAD_BTN_R2), "only L2 and R2, got 0x%08x", st.buttons);
+}
+
+static void test_gamesirHid_volumeReport_isStatus(void)
+{
+    /* arrange: report 0x02 carries the volume keys */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_gs("02 00", &st);
+
+    /* assert */
+    CHECK(parsed == PAD_PARSE_STATUS, "not input and not unknown, got %d", parsed);
+}
+
 static void test_dragonrise_severalReports_readsTheLast(void)
 {
     /* arrange: the PS5 handed over 64 bytes, eight reports in a row */
@@ -588,6 +666,10 @@ int main(void)
     test_gip_shareOnSeries_actsAsTouchpad();
     test_gip_shareByte_onlyOnTheSeriesCable();
     test_gip_gamesirG7se_isReadAsGip();
+    test_gamesirHid_atRest_pressesNothing();
+    test_gamesirHid_buttonsAndHat_areRead();
+    test_gamesirHid_sticksAndTriggers_areRead();
+    test_gamesirHid_volumeReport_isStatus();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 
