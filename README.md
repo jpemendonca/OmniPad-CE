@@ -29,6 +29,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Sony DualShock 4 (CUH-ZCT1) | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60 |
 | Sony DualShock 4 (CUH-ZCT1) | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | 8BitDo Ultimate 2C | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
+| 8BitDo Ultimate Wired / Ultimate Wired for Xbox | USB-C cable | 🟡 Written from the spec (Xbox GIP on the Xbox model; XInput on the PC model), not yet tested on a console |
 | Machenike G5 Pro / G5 Pro Max SE | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
 | GameSir G7 Pro 8K | 2.4 GHz dongle | ✅ Reported working by the community |
 | GuliKit TT Pro | 2.4 GHz dongle | ✅ Confirmed by the community |

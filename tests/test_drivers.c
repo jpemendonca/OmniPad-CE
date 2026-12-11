@@ -58,6 +58,9 @@ static const expect_t k_expect[] = {
     { 0x0738, 0x8838, 0, "Mad Catz FightStick TE (PS3)",   CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x0738, 0x1234, 0, "Generic USB HID Gamepad",        CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x2dc8, 0x3012, 0, "8BitDo Adapter/Pad (USB)",       CTRL_8BITDO_ADAPTER, CONN_USB_DONGLE_24G, 60000, 0, 0 },
+    { 0x2dc8, 0x2002, 0, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
+    { 0x2dc8, 0x2003, 0, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
+    { 0x2dc8, 0x2015, 0, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x2dc8, 0x310a, 0, "8BitDo Ultimate 2C",             CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x2dc8, 0x310b, 0, "8BitDo Ultimate 2",              CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x2dc8, 0x3109, 1, "XInput Compatible Controller",   CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, PADDRV_XINPUT_LED_OUT, 0 },
@@ -211,6 +214,98 @@ static void test_gip_gamesirG7se_isReadAsGip(void)
     /* assert */
     CHECK(!keepalive, "its keep-alive is not input, got %d", keepalive);
     CHECK(parsed && st.buttons == PAD_BTN_CROSS, "A on its GIP report, got 0x%08x", st.buttons);
+}
+
+static int parse_8bitdo_xbox(uint16_t pid, const char *hex, pad_state_t *st)
+{
+    uint8_t buf[64];
+    size_t len = parse_hex(hex, buf, sizeof(buf));
+    const pad_driver_t *drv = pad_driver_lookup(0x2dc8, pid);
+    pad_state_neutral(st);
+    return drv ? pad_driver_parse(drv, buf, len, st) : 0;
+}
+
+static void test_gip_8bitdoUltimateWired_everyPid_readsInputNotStatus(void)
+{
+    /* arrange: all three cable revisions (issue 32) and a GIP keep-alive */
+    static const uint16_t k_pids[] = { 0x2002, 0x2003, 0x2015 };
+    pad_state_t st;
+
+    for (size_t i = 0; i < sizeof(k_pids) / sizeof(k_pids[0]); i++) {
+        uint16_t pid = k_pids[i];
+
+        /* act */
+        int keepalive = parse_8bitdo_xbox(pid, "03 20 0b 04 83 01 00 00", &st);
+        int rest = parse_8bitdo_xbox(pid, "20 00 01 0e 02 00 00 00 00 00 00 00 00 00 00 00 00 00", &st);
+        pad_state_t at_rest = st;
+        int pressed = parse_8bitdo_xbox(pid, GIP_PRESS_A, &st);
+        uint32_t a = st.buttons;
+        int guide_on = parse_8bitdo_xbox(pid, "07 20 02 02 01 5b", &st);
+        uint32_t guide = st.buttons;
+        int guide_off = parse_8bitdo_xbox(pid, "07 20 03 02 00 5b", &st);
+
+        /* assert */
+        CHECK(!keepalive, "2dc8:%04x keep-alive is not input, got %d", pid, keepalive);
+        CHECK(rest == 1 && at_rest.buttons == 0, "2dc8:%04x at rest holds nothing (sync bit 0x0002 masked), got 0x%08x",
+              pid, at_rest.buttons);
+        CHECK(at_rest.lx == 128 && at_rest.ly == 128 && at_rest.rx == 128 && at_rest.ry == 128 &&
+              at_rest.l2 == 0 && at_rest.r2 == 0, "2dc8:%04x axes neutral at rest", pid);
+        CHECK(pressed && a == PAD_BTN_CROSS, "2dc8:%04x A is cross, got 0x%08x", pid, a);
+        CHECK(guide_on && guide == PAD_BTN_PS, "2dc8:%04x Xbox button is PS, got 0x%08x", pid, guide);
+        CHECK(guide_off && st.buttons == 0 && st.lx == 128 && st.ly == 128,
+              "2dc8:%04x Xbox release leaves no ghost press, got 0x%08x", pid, st.buttons);
+    }
+}
+
+static void test_gip_8bitdoUltimateWired_buttonsSticksAndTriggers_areRead(void)
+{
+    /* arrange: View + Menu + X + Y + LB + RB + L3 + R3 + d-pad up-right; LT half, RT full;
+     * LX full left, LY full up, RX quarter right, RY quarter down */
+    pad_state_t st;
+    const uint32_t want = PAD_BTN_SHARE | PAD_BTN_OPTIONS | PAD_BTN_SQUARE | PAD_BTN_TRIANGLE |
+                          PAD_BTN_L1 | PAD_BTN_R1 | PAD_BTN_L3 | PAD_BTN_R3 |
+                          PAD_DPAD_UP | PAD_DPAD_RIGHT | PAD_BTN_L2 | PAD_BTN_R2;
+
+    /* act */
+    int parsed = parse_8bitdo_xbox(0x2015,
+        "20 00 04 0e cc f9 00 02 ff 03 00 80 ff 7f 00 40 00 c0", &st);
+
+    /* assert */
+    CHECK(parsed == 1, "a GIP 0x20 input report is parsed");
+    CHECK(st.buttons == want, "buttons and d-pad decoded, got 0x%08x, expected 0x%08x", st.buttons, want);
+    CHECK(st.l2 == 128 && st.r2 == 255, "10-bit triggers scaled to 8 bits, got %d %d", st.l2, st.r2);
+    CHECK(st.lx == 0 && st.ly == 0, "left stick full left and up (Y inverted), got %d,%d", st.lx, st.ly);
+    CHECK(st.rx == 192 && st.ry == 191, "right stick quarter right and down, got %d,%d", st.rx, st.ry);
+}
+
+static void test_gip_8bitdoUltimateWired_lightTrigger_staysAnalogOnly(void)
+{
+    /* arrange: LT at 100 of 1023 (25 of 255, below the digital threshold) */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_8bitdo_xbox(0x2003, "20 00 05 0e 00 00 64 00 00 00 00 00 00 00 00 00 00 00", &st);
+
+    /* assert */
+    CHECK(parsed == 1 && st.l2 == 25 && !(st.buttons & PAD_BTN_L2),
+          "a light LT pull reports travel without a digital click, got L2=%d 0x%08x", st.l2, st.buttons);
+}
+
+static void test_gip_8bitdoUltimateWired_trailerAndXinputClone_areSafe(void)
+{
+    /* arrange: a long report with 01 at len - 26 (Share on 045e:0b12, not a button here), and an
+     * XInput clone report on the same ID */
+    pad_state_t st;
+
+    /* act */
+    int long_rep = parse_8bitdo_xbox(0x2002, GIP_PRESS_A " " GIP_TAIL_SHARE, &st);
+    uint32_t with_trailer = st.buttons;
+    int clone = parse_8bitdo_xbox(0x2002, "00 14 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", &st);
+
+    /* assert */
+    CHECK(long_rep == 1 && with_trailer == PAD_BTN_CROSS,
+          "no Share button on this pad: len - 26 never presses the touchpad, got 0x%08x", with_trailer);
+    CHECK(clone == 1 && st.buttons == PAD_DPAD_UP, "an XInput clone on this ID still reads, got 0x%08x", st.buttons);
 }
 
 static void test_gip_input_stillDecoded(void)
@@ -666,6 +761,10 @@ int main(void)
     test_gip_shareOnSeries_actsAsTouchpad();
     test_gip_shareByte_onlyOnTheSeriesCable();
     test_gip_gamesirG7se_isReadAsGip();
+    test_gip_8bitdoUltimateWired_everyPid_readsInputNotStatus();
+    test_gip_8bitdoUltimateWired_buttonsSticksAndTriggers_areRead();
+    test_gip_8bitdoUltimateWired_lightTrigger_staysAnalogOnly();
+    test_gip_8bitdoUltimateWired_trailerAndXinputClone_areSafe();
     test_gamesirHid_atRest_pressesNothing();
     test_gamesirHid_buttonsAndHat_areRead();
     test_gamesirHid_sticksAndTriggers_areRead();

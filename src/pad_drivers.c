@@ -211,6 +211,14 @@ static const pad_driver_t k_drivers[] = {
     { 0x1a34, 0,      "ShanWan Gamepad",                CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL, NULL },
 
     /* 8BitDo receivers and pads in their HID modes */
+    /* Ultimate Wired for Xbox (issue 32): an Xbox-licensed cable pad that speaks GIP (interfaces
+     * ff/47/d0), like the GameSir G7 SE above, so the XInput class table (ff/5d) never sees it.
+     * 2002 and 2003 report "8BitDo Ultimate Wired Controller for Xbox" (Lakka issue 1846, linuxhw
+     * lsusb; 2003 has EP 0x81 IN / 0x01 OUT and also appears on the Ultimate C for Xbox), and 2015
+     * is its later GIP revision. It has View and Menu but no Share button, so no SHARE_END_26. */
+    { 0x2dc8, 0x2002, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED, 0, PADDRV_GIP, NULL, NULL },
+    { 0x2dc8, 0x2003, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED, 0, PADDRV_GIP, NULL, NULL },
+    { 0x2dc8, 0x2015, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED, 0, PADDRV_GIP, NULL, NULL },
     /* An Ultimate 2C on this ID sent nothing without the player LED, like 2dc8:3106 (issue 3). Its
      * receiver shows as 2dc8:301c, not claimed, until the pad is on. No idle rule, as on the 3106. */
     { 0x2dc8, 0x310a, "8BitDo Ultimate 2C",             CTRL_XBOX_XINPUT, DONGLE, 0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
@@ -241,7 +249,8 @@ static const pad_driver_t k_drivers[] = {
 static const pad_driver_t k_xinput_class_drivers[] = {
     /* Reports only on change, and switching it off drops the receiver off USB (it comes
      * back as 2dc8:3016, a HID mode that is not claimed), which frees the slot by itself,
-     * so it has no idle rule. Also used on the USB-C cable, where it shows the same ID. */
+     * so it has no idle rule. Also used on the USB-C cable, where it shows the same ID.
+     * Shared with other 8BitDo pads in X-input mode (non-Xbox Ultimate Wired, Pro 2 Wired). */
     { 0x2dc8, 0x3106, "8BitDo Ultimate 2C",             CTRL_XBOX_XINPUT, DONGLE, 0, PADDRV_XINPUT_LED_OUT, NULL,
       "PS5 FW 13.60, 2.4G dongle and USB-C cable" },
     { 0x2dc8, 0,      "XInput Compatible Controller",   CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL, NULL },
