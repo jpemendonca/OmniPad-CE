@@ -8,7 +8,7 @@ In scope:
 - USB pads and 2.4 GHz dongles, through one driver per model.
 - Bluetooth pads through a separate USB Bluetooth adapter.
 - A dashboard on port 8105, also reachable from a Media tab tile.
-- PS5 notifications and dashboard in English, Portuguese, Spanish, French, German, Russian and Japanese, following the console's language. English when it has no translation.
+- PS5 notifications and dashboard in English, Portuguese, Spanish, French, German, Russian, Japanese and Chinese, following the console's language. English when it has no translation.
 
 Out of scope:
 - The console's internal Bluetooth radio.
@@ -158,3 +158,5 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 - **2026-10-27: quiet period around rest mode** (`src/rest.c`). With a pad connected, OmniPad called into SceShellUI and SceShellCore and created a virtual pad at the instant the console woke up, and the console stayed on a grey screen or showed a system software error. Now, for 12 s after any rest signal (the main loop stopped for more than 3 s, or the system closed the sockets), OmniPad injects nothing, adds and removes no virtual pad, calls nothing in the system and runs no Bluetooth search. Bluetooth pads are dropped when the console goes to rest. Every slot is released when the quiet period ends, and USB pads come back on their next input.
 - **2026-10-27: the dashboard reopens its listening socket** when rest mode closes it. Before, the server thread spun on a dead socket after waking up.
 - **2026-10-27: the dashboard checks GitHub for a newer release**, at most every 6 h, and shows a banner.
+- **2026-12-10: the Machenike G5 Pro (3537:1082) is read as the native HID pad it is.** Its report descriptor declares report id 5 as a game pad, the shared XInput parser did not match its 10-byte report, and the generic HID fallback then read report id 5 as the left stick X: at rest the pad held D-pad up, Triangle and R3 (0x1014, LX 5 LY 0 RX 0 RY 15). It has its own parser in `pad_drivers.c` and the new `PADDRV_NO_HANDSHAKE` flag, because it refuses both the XInput wake-up and the player-LED SET_REPORT. Its button order is not the Xbox one either: two keys of its own sit at bit 2 and bit 5, and PS comes before L3 and R3.
+- **2026-12-10: Chinese, the eighth language.** Notifications and dashboard follow the console's language setting; values 10 and 11 (Traditional and Simplified) both read the Simplified text.

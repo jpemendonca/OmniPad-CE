@@ -669,6 +669,69 @@
           'This page also opens on the PS5 itself: Media tab, OmniPad icon.'
         ]
       },
+      zh: {
+        linkOk: '已连接 PS5', linkWait: '正在连接…', linkBad: '无响应',
+        offline: 'PS5 没有响应。请确认 payload 仍在运行，并且 PS5 与本机在同一网络。',
+        player: '玩家', free: '空闲', waiting: '等待手柄接入', controller: '手柄',
+        st: ['空闲', '排队中', '等待配置', '就绪', '失败'],
+        conn: ['—', '蓝牙', '蓝牙 LE', 'USB（有线）', '2.4G 接收器', '网络'],
+        test: '手柄测试', health: '连接状态',
+        map: '按键映射', mapDone: '完成', mapCancel: '取消', mapHint: '点一下图里你想设置的那个键。',
+        mapPress: (b, n) => `在手柄上按下要变成 ${b} 的那个键…还剩 ${n} 秒`, mapSaved: (a, b) => `已保存：${a} 现在变成 ${b}。`,
+        mapBack: b => `${b} 已恢复默认。`, mapTimeout: '时间到，没有改动。请再点一次按钮。', mapPs: 'PS 键不能映射成别的键，请按另一个。',
+        mapMany: '最多同时按 3 个键。', mapBad: '没有保存：每个手柄最多 8 处改动。', mapLost: 'PS5 没有回应，改动未保存。',
+        mapOffLink: '关闭某个按键', mapOff: '已关闭', mapOffPress: n => `在手柄上按下（或点图里）要关闭的那个键…还剩 ${n} 秒`, mapOffSaved: a => `已保存：${a} 现在已关闭。`,
+        mapDefault: '恢复默认', mapReset: '全部恢复默认', mapScope: '对本型号手柄生效，并会保存下来。', dpad: '方向键',
+        hintFree: '用 USB 线或接收器接上手柄，就能在这里测试。',
+        hintWait: '按任意键开始。',
+        ls: '左摇杆', rs: '右摇杆', none: '没有按键被按下',
+        kRate: '报文/秒', kAge: '最近一帧', kInj: '注入/秒', kUp: '已连接',
+        kConn: '连接方式', kState: 'PS5 侧状态', kBat: '电量', batUnknown: '未上报', batCharging: '充电中',
+        ago: '前', never: '从未',
+        idle: (s, lim) => s < lim
+          ? `${s} 秒没有数据。按空闲规则（${lim} 秒），${lim - s} 秒后释放该槽位，下次按键会重新出现配置界面。`
+          : `${s} 秒没有数据。按空闲规则（${lim} 秒），该槽位即将释放，下次按键会重新出现配置界面。`,
+        quiet: '这个手柄只在状态变化时才发数据。空闲时报文/秒 会降到 0，这是正常的。',
+        ps: '模拟 PS 键', drop: '断开槽位', dropAll: '断开全部', stop: '停止 OmniPad',
+        confirmStop: '要停止 OmniPad 吗？停止后手柄会失效，直到你重新加载 payload。',
+        confirmDropAll: '要断开所有虚拟手柄吗？',
+        log: '实时日志', filter: '筛选日志…', pause: '暂停', resume: '继续', clear: '清空',
+        qAll: '全部', qUsb: 'USB', qSlot: '槽位', qErr: '错误',
+        raw: '原始日志', up: '已运行', light: '浅色', dark: '深色',
+        bt: '蓝牙（USB 适配器）', btAdapter: '适配器', btAddr: '地址', btPaired: '已配对', btPads: '已连接',
+        btState: { 'no adapter': '无适配器', starting: '正在启动', ready: '就绪', stopping: '正在停止' },
+        btNoAdapter: '把 USB 蓝牙适配器插到 PS5 上。DualSense 仍然走主机自带的无线模块。',
+        btIdle: '要连接，请让手柄进入配对模式（DS4：按住 Share + PS）。OmniPad 会自己搜索。已配对的手柄按 PS 键就会回来。',
+        btPairing: () => '正在搜索处于配对模式的手柄…',
+        btPair: '配对新手柄', btCancel: '停止搜索', btWait: '正在发送…', btForget: '清除配对',
+        confirmForget: '要清除所有已配对的手柄吗？它们需要重新配对。',
+        upd: (v) => `OmniPad CE 有新版本：${v}。`, updLink: '查看并下载',
+        stOn: 'OmniPad 运行中', stOff: 'OmniPad 无响应',
+        pads: (n) => n === 0 ? '无手柄' : n === 1 ? '1 个手柄' : `${n} 个手柄`,
+        btShort: { 'no adapter': '蓝牙：无适配器', starting: '蓝牙：启动中', ready: '蓝牙：就绪', stopping: '蓝牙：停止中' },
+        diag: '复制诊断信息', hDiag: '诊断信息',
+        diagCopied: '已复制。粘贴到 GitHub 的 OmniPad-CE issue 里就能求助。',
+        diagManual: '无法自动复制，请手动选中下面的文字复制。',
+        report: '遇到问题？发送报告', hReport: '发送报告',
+        reportNote: '把本机 PS5 的日志和诊断信息发给 OmniPad 开发者。在你点“发送”之前，不会有任何内容离开主机。',
+        reportMsgLbl: '说说遇到了什么（可不填）', reportPh: '例如：我的 8BitDo 手柄在配置界面没反应。',
+        reportPreview: '查看将发送的内容', reportSend: '发送', reportClose: '关闭', reportSending: '正在发送…',
+        reportSent: '已发送！你的报告编号：', reportCodeHint: '把这个编号写进 GitHub 或 Reddit 的帖子里，开发者靠它找到你的报告。', reportCopy: '复制编号', reportCopied: '已复制',
+        reportLater: '当前发送太频繁，请稍后再试。', reportTomorrow: '今天的发送次数已用完，请明天再试。',
+        reportFail: '发送失败。如果 PS5 没有联网，可以用同一网络下的手机打开这个页面再发送，或者用“复制诊断信息”去项目的 GitHub 提 issue。',
+        reportPrivacy: 'MAC 地址在保存前会被裁掉，报告 90 天后删除。',
+        reportLogSize: (kb) => `日志：${kb} KB，这里显示的是末尾部分。`,
+        supportBtn: '支持', supportT: '喜欢这个项目？支持一下',
+        supportText: 'OmniPad 是免费的。任何金额都能帮项目继续走下去。', supportScan: '用手机相机扫任意一个码。',
+        supportLivepix: 'Pix，巴西本地', supportKofi: '信用卡或 PayPal，全球可用', supportOpen: (n) => `打开 ${n}`, supportClose: '关闭',
+        start: '开始使用',
+        steps: [
+          '有线手柄或 2.4G 接收器：插到 PS5 的 USB 口上。',
+          '蓝牙手柄：把 USB 蓝牙适配器插到 PS5 上，并让手柄进入配对模式（DS4：按住 Share + PS 直到灯快速闪烁）。',
+          '按手柄上的 PS 键，在弹出的界面里选一个配置。',
+          '这个页面在 PS5 本机上也能打开：媒体页 → OmniPad 图标。'
+        ]
+      },
       es: {
         linkOk: 'Conectado a la PS5', linkWait: 'Conectando…', linkBad: 'Sin respuesta',
         offline: 'Sin respuesta de la PS5. Comprueba que el payload sigue en marcha y que la PS5 está en la misma red.',
@@ -985,7 +1048,7 @@
         ]
       }
     };
-    const LANG_NAMES = { en: 'English', pt: 'Português', es: 'Español', fr: 'Français', de: 'Deutsch', ru: 'Русский', ja: '日本語' };
+    const LANG_NAMES = { en: 'English', zh: '简体中文', pt: 'Português', es: 'Español', fr: 'Français', de: 'Deutsch', ru: 'Русский', ja: '日本語' };
 
     /* Bits from src/pad_types.h */
     const BTN = [
