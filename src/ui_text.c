@@ -133,6 +133,8 @@ static const char *const k_text[UI_LANG_COUNT][UI_COUNT] = {
         [UI_JC_NEED_RIGHT] = "OmniPad：左 Joy-Con 已连接。现在按住右 Joy-Con 的同步键直到连上",
         [UI_JC_NEED_LEFT] = "OmniPad：右 Joy-Con 已连接。现在按住左 Joy-Con 的同步键直到连上",
         [UI_JC_CONFIRM_B] = "OmniPad：Joy-Con 已连接。请选择配置，用 B（下面那个键）确认，不是 A",
+        [UI_UPDATING] = "OmniPad：正在更新到 %s。手柄会在几秒后恢复",
+        [UI_UPDATE_MANUAL] = "OmniPad %s 已下载，但没有加载器启动它。请用你的加载器发送 /data/anypad/update/OmniPad-CE.elf",
     },
 };
 
