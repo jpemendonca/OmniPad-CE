@@ -90,9 +90,16 @@ int main(int argc, char **argv)
     log_init(LOG_PATH);
 
     log_line("==================================================");
-    log_line("%s v%s (Build %d)", ANYPAD_NAME, ANYPAD_VERSION, ANYPAD_BUILD);
+    log_line("%s v%s (Build %d) [%s]", ANYPAD_NAME, ANYPAD_VERSION, ANYPAD_BUILD, upd_version_marker());
     log_line("%s", ANYPAD_DESCRIPTION);
     log_line("==================================================");
+
+    /* If a newer OmniPad ELF was staged by a previous self-update, hand off to it now before
+     * touching the stop flag, pid file, subsystems or notifications. */
+    if (upd_handoff(STATE_DIR)) {
+        log_close();
+        return 0;
+    }
 
     /* Signal any running previous instance to terminate */
     log_line("main: Terminating any previous instances...");

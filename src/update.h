@@ -2,6 +2,18 @@
 #define UPDATE_H
 
 #include <stddef.h>
+#include <stdint.h>
+
+/* Version marker compiled into the binary so an older copy can read this build's version. */
+const char *upd_version_marker(void);
+
+/* Checks <state_dir>/update/OmniPad-CE.elf on start-up. If it is a valid newer OmniPad ELF,
+ * sends it to elfldr on 127.0.0.1:9021 and returns 1 so the caller exits without booting.
+ * Removes obsolete staged files older than ANYPAD_VERSION. Returns 0 to continue booting. */
+int upd_handoff(const char *state_dir);
+
+/* Same as upd_handoff with explicit current version and loopback TCP port. */
+int upd_handoff_to(const char *state_dir, const char *current_version, uint16_t port);
 
 /* Starts the thread that looks for a newer release on GitHub (PS5 only). busy says whether a
  * controller is in use; an update is refused while it is. */

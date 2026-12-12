@@ -1,12 +1,19 @@
-/* Self-update (src/update.c): versions, GitHub's answer, the SHA-256 and the file check. What
- * the PC cannot run: the HTTPS requests and the hand-over to the loader, which need the PS5. */
+/* Self-update (src/update.c): versions, GitHub's answer, the SHA-256, the file check, and
+ * start-up handoff over a local TCP fake elfldr. What the PC cannot run: the HTTPS requests. */
 #include "log.h"
 #include "sha256.h"
 #include "update.h"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 static int failures, checks;
 static char g_root[256];
@@ -150,6 +157,260 @@ static void test_upd_json_beforeAnyCheck_saysIdleAndNothingNewer(void)
     CHECK(strstr(out, "\"available\":false") && strstr(out, "\"state\":\"idle\""), "nothing is offered before GitHub answered: %s", out);
 }
 
+typedef struct {
+    int listen_fd;
+    uint16_t port;
+    pthread_t thr;
+    int accepted;
+    size_t bytes;
+    char sha[65];
+} fake_elfldr_t;
+
+static void *fake_elfldr_run(void *arg)
+{
+    fake_elfldr_t *srv = (fake_elfldr_t *)arg;
+    struct timeval tv;
+    tv.tv_sec = 2;
+    tv.tv_usec = 0;
+    setsockopt(srv->listen_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int c = accept(srv->listen_fd, NULL, NULL);
+    if (c >= 0) {
+        srv->accepted = 1;
+        sha256_t h;
+        unsigned char sum[32], buf[16384];
+        sha256_init(&h);
+        ssize_t n;
+        while ((n = recv(c, buf, sizeof(buf), 0)) > 0) {
+            sha256_update(&h, buf, (size_t)n);
+            srv->bytes += (size_t)n;
+        }
+        sha256_final(&h, sum);
+        hex(sum, sizeof(sum), srv->sha);
+        srv->sha[64] = 0;
+        close(c);
+    }
+    return NULL;
+}
+
+static int fake_elfldr_start(fake_elfldr_t *srv)
+{
+    memset(srv, 0, sizeof(*srv));
+    srv->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv->listen_fd < 0) return 0;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    if (bind(srv->listen_fd, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(srv->listen_fd, 1) != 0) {
+        close(srv->listen_fd);
+        srv->listen_fd = -1;
+        return 0;
+    }
+    socklen_t alen = sizeof(a);
+    if (getsockname(srv->listen_fd, (struct sockaddr *)&a, &alen) != 0) {
+        close(srv->listen_fd);
+        srv->listen_fd = -1;
+        return 0;
+    }
+    srv->port = ntohs(a.sin_port);
+    if (pthread_create(&srv->thr, NULL, fake_elfldr_run, srv) != 0) {
+        close(srv->listen_fd);
+        srv->listen_fd = -1;
+        return 0;
+    }
+    return 1;
+}
+
+static void fake_elfldr_stop(fake_elfldr_t *srv)
+{
+    if (srv->listen_fd >= 0) {
+        shutdown(srv->listen_fd, SHUT_RDWR);
+        close(srv->listen_fd);
+        srv->listen_fd = -1;
+    }
+    pthread_join(srv->thr, NULL);
+}
+
+static uint16_t unused_loopback_port(void)
+{
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return 1;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    uint16_t port = 1;
+    socklen_t alen = sizeof(a);
+    if (bind(s, (struct sockaddr *)&a, sizeof(a)) == 0 && getsockname(s, (struct sockaddr *)&a, &alen) == 0)
+        port = ntohs(a.sin_port);
+    close(s);
+    return port;
+}
+
+static void make_state_dir(char *state_dir, size_t cap, const char *name)
+{
+    char up[320];
+    snprintf(state_dir, cap, "%s/%s", g_root, name);
+    mkdir(state_dir, 0755);
+    snprintf(up, sizeof(up), "%s/update", state_dir);
+    mkdir(up, 0755);
+}
+
+static void write_staged_elf(const char *state_dir, int with_sig, const char *marker, size_t marker_off, char sha_out[65])
+{
+    static unsigned char data[132 * 1024];
+    char path[320];
+    memset(data, 0x42, sizeof(data));
+    memcpy(data, "\x7f" "ELF", 4);
+    if (with_sig) memcpy(data + 128, "OmniPad CE", 11);
+    /* Place a bare prefix literal before the real marker, as the compiled scanner has */
+    memcpy(data + 256, "omnipad-version:", 17);
+    if (marker) {
+        size_t mlen = strlen(marker) + 1;
+        memcpy(data + marker_off, marker, mlen);
+    }
+    snprintf(path, sizeof(path), "%s/update/OmniPad-CE.elf", state_dir);
+    FILE *f = fopen(path, "wb");
+    fwrite(data, 1, sizeof(data), f);
+    fclose(f);
+    if (sha_out) sum_of(data, sizeof(data), sha_out);
+}
+
+static void write_staged_version_txt(const char *state_dir, const char *ver)
+{
+    char path[320];
+    snprintf(path, sizeof(path), "%s/update/version.txt", state_dir);
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "%s\n", ver);
+    fclose(f);
+}
+
+static void test_upd_handoff_emptyDir_returnsZero(void)
+{
+    /* arrange */
+    char dir[300];
+    make_state_dir(dir, sizeof(dir), "ho_empty");
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", unused_loopback_port());
+
+    /* assert */
+    CHECK(r == 0, "an empty update directory does not hand off, got %d", r);
+}
+
+static void test_upd_handoff_markerCrossing64kBoundary_sendsElfAndKeepsFile(void)
+{
+    /* arrange */
+    char dir[300], elf_path[320], want_sha[65];
+    fake_elfldr_t srv;
+    make_state_dir(dir, sizeof(dir), "ho_boundary");
+    /* Put "omnipad-version:1.9.0" across the 65536-byte chunk boundary */
+    write_staged_elf(dir, 1, "omnipad-version:1.9.0", 65536 - 10, want_sha);
+    snprintf(elf_path, sizeof(elf_path), "%s/update/OmniPad-CE.elf", dir);
+    CHECK(fake_elfldr_start(&srv), "fake elfldr listens on loopback");
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", srv.port);
+    fake_elfldr_stop(&srv);
+
+    /* assert */
+    CHECK(r == 1, "a newer staged ELF with a boundary-crossing marker hands off, got %d", r);
+    CHECK(srv.accepted && srv.bytes == 132 * 1024, "fake elfldr received the full ELF (%zu bytes)", srv.bytes);
+    CHECK(strcmp(srv.sha, want_sha) == 0, "fake elfldr received the exact ELF bytes");
+    CHECK(access(elf_path, F_OK) == 0, "the staged ELF is kept after handoff for future reboots");
+}
+
+static void test_upd_handoff_versionTxtFallback_sendsElfWhenNoMarker(void)
+{
+    /* arrange */
+    char dir[300], want_sha[65];
+    fake_elfldr_t srv;
+    make_state_dir(dir, sizeof(dir), "ho_fallback");
+    write_staged_elf(dir, 1, NULL, 0, want_sha);
+    write_staged_version_txt(dir, "1.9.0");
+    CHECK(fake_elfldr_start(&srv), "fake elfldr listens on loopback");
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", srv.port);
+    fake_elfldr_stop(&srv);
+
+    /* assert */
+    CHECK(r == 1, "an older release without a binary marker falls back to version.txt, got %d", r);
+    CHECK(srv.accepted && strcmp(srv.sha, want_sha) == 0, "fake elfldr received the fallback ELF");
+}
+
+static void test_upd_handoff_sameVersionAndMarkerPriority_avoidsLoop(void)
+{
+    /* arrange */
+    char dir[300], elf_path[320];
+    make_state_dir(dir, sizeof(dir), "ho_same");
+    /* Marker says 1.7.4 while stale version.txt says 1.9.0: marker wins and avoids a loop */
+    write_staged_elf(dir, 1, "omnipad-version:1.7.4", 1024, NULL);
+    write_staged_version_txt(dir, "1.9.0");
+    snprintf(elf_path, sizeof(elf_path), "%s/update/OmniPad-CE.elf", dir);
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", unused_loopback_port());
+
+    /* assert */
+    CHECK(r == 0, "running the same version as the staged marker does not loop, got %d", r);
+    CHECK(access(elf_path, F_OK) == 0, "the staged ELF stays on disk when versions match");
+}
+
+static void test_upd_handoff_olderStaged_removesObsoleteFiles(void)
+{
+    /* arrange */
+    char dir[300], elf_path[320], ver_path[320];
+    make_state_dir(dir, sizeof(dir), "ho_older");
+    write_staged_elf(dir, 1, "omnipad-version:1.7.0", 1024, NULL);
+    write_staged_version_txt(dir, "1.7.0");
+    snprintf(elf_path, sizeof(elf_path), "%s/update/OmniPad-CE.elf", dir);
+    snprintf(ver_path, sizeof(ver_path), "%s/update/version.txt", dir);
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", unused_loopback_port());
+
+    /* assert */
+    CHECK(r == 0, "an older staged ELF does not hand off, got %d", r);
+    CHECK(access(elf_path, F_OK) != 0, "an older staged ELF is deleted");
+    CHECK(access(ver_path, F_OK) != 0, "an older version.txt is deleted");
+}
+
+static void test_upd_handoff_foreignElf_isIgnored(void)
+{
+    /* arrange */
+    char dir[300], elf_path[320];
+    make_state_dir(dir, sizeof(dir), "ho_foreign");
+    write_staged_elf(dir, 0, "omnipad-version:9.9.9", 1024, NULL);
+    write_staged_version_txt(dir, "9.9.9");
+    snprintf(elf_path, sizeof(elf_path), "%s/update/OmniPad-CE.elf", dir);
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", unused_loopback_port());
+
+    /* assert */
+    CHECK(r == 0, "an ELF without OmniPad's signature is ignored, got %d", r);
+    CHECK(access(elf_path, F_OK) == 0, "a foreign ELF is left untouched");
+}
+
+static void test_upd_handoff_loaderUnavailable_returnsZeroAndKeepsFile(void)
+{
+    /* arrange */
+    char dir[300], elf_path[320];
+    make_state_dir(dir, sizeof(dir), "ho_noloader");
+    write_staged_elf(dir, 1, "omnipad-version:1.9.0", 1024, NULL);
+    snprintf(elf_path, sizeof(elf_path), "%s/update/OmniPad-CE.elf", dir);
+
+    /* act */
+    int r = upd_handoff_to(dir, "1.7.4", unused_loopback_port());
+
+    /* assert */
+    CHECK(r == 0, "when no loader answers, handoff returns 0 so boot continues, got %d", r);
+    CHECK(access(elf_path, F_OK) == 0, "the staged ELF is kept when the loader is unavailable");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/omnipad_update_XXXXXX", logp[300], cmd[300];
@@ -163,6 +424,13 @@ int main(void)
     test_upd_parse_release_noDigestOrNoAsset_isRefused();
     test_upd_file_ok_magicSizeAndSum_areChecked();
     test_upd_json_beforeAnyCheck_saysIdleAndNothingNewer();
+    test_upd_handoff_emptyDir_returnsZero();
+    test_upd_handoff_markerCrossing64kBoundary_sendsElfAndKeepsFile();
+    test_upd_handoff_versionTxtFallback_sendsElfWhenNoMarker();
+    test_upd_handoff_sameVersionAndMarkerPriority_avoidsLoop();
+    test_upd_handoff_olderStaged_removesObsoleteFiles();
+    test_upd_handoff_foreignElf_isIgnored();
+    test_upd_handoff_loaderUnavailable_returnsZeroAndKeepsFile();
     log_close();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     if (system(cmd) != 0) printf("cleanup failed\n");
