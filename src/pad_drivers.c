@@ -210,6 +210,10 @@ static const pad_driver_t k_drivers[] = {
       "PS5 FW 13.60, 2.4G dongle (original author)" },
     { 0x1a34, 0,      "ShanWan Gamepad",                CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL, NULL },
 
+    /* 8BitDo Ultimate Wired for Xbox (issue 32): licensed pads that speak GIP, like the GameSir G7 SE above */
+    { 0x2dc8, 0x2002, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
+    { 0x2dc8, 0x2003, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
+    { 0x2dc8, 0x2015, "8BitDo Ultimate Wired for Xbox", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
     /* 8BitDo receivers and pads in their HID modes */
     /* An Ultimate 2C on this ID sent nothing without the player LED, like 2dc8:3106 (issue 3). Its
      * receiver shows as 2dc8:301c, not claimed, until the pad is on. No idle rule, as on the 3106. */

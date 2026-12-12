@@ -40,6 +40,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Xbox One | USB cable | ✅ Confirmed by the community |
 | Sony DualShock 3 | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | Thrustmaster T248X wheel, in PC mode | USB cable | ✅ Confirmed by the community (no force feedback) |
+| 8BitDo Ultimate Wired for Xbox | USB cable | 🟡 Read like the other licensed Xbox pads, not yet tested on a console |
 | Xbox 360, Switch Pro, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
 | Hori Horipad 4 FPS / 4 FPS Plus | USB cable | 🟡 Written from the spec (DS4 protocol), not yet tested on a console |
 | XIM4 (shows up as a Horipad 4 FPS Plus) | USB cable | ✅ Confirmed by the community, FW 12.00 |
