@@ -55,7 +55,8 @@ What the gate does not cover: it never runs on a PS5. It does not prove that a c
 
 ## Test builds and releases
 
-- Test build: `make -f ps5.mk VERSION=<x.y.z-label> BUILD_NUM=<n>`. The label and number are compiled in and appear in the notification and on the dashboard. A label below the latest release (`1.6.99-test`) makes the update balloon offer that release. Rename the output to `dist/OmniPad-CE-b<n>-test-<topic>.elf`, with the label and topic in English, and remove copies it supersedes. `dist/` keeps the current release, the previous one, the current test build, and the two files the maintainer asked to keep: `OmniPad-PS5-1.0.4-original-do-autor.elf` (upstream) and `OmniPad-PS5-b32-estavel.elf`.
+- Test build: `make -f ps5.mk VERSION=<x.y.z-label> BUILD_NUM=<n>`. The label and number are compiled in and appear in the notification and on the dashboard. A label below the latest release (`1.6.99-test`) makes the update balloon offer that release. Rename the output to `dist/OmniPad-CE-b<n>-test-<topic>.elf`, with the label and topic in English.
+- **Keep only the necessary builds in `dist/`** (maintainer): the current release (`OmniPad-CE.elf`, with its `payloads.json` and `icons.json`), one test build, and the two files the maintainer asked to keep: `OmniPad-PS5-1.0.4-original-do-autor.elf` (upstream) and `OmniPad-PS5-b32-estavel.elf`. Delete everything else in the same task that creates it: older test builds, older releases (they are on GitHub), and the extra copies `make` writes. `make` also overwrites `OmniPad-CE.elf`: put the released file back with `gh release download`.
 - Release: only when the maintainer asks for one explicitly in the chat. Publishing is public and needs that OK every time.
   1. Bump `src/version.h`.
   2. Run `make -f ps5.mk clean`, then the full gate.
