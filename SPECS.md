@@ -119,6 +119,7 @@ GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Re
 ## Decisions
 
 - **2026-12-04: a Support button on the dashboard** (maintainer). It opens a window with LivePix (Pix, from Brazil) and Ko-fi (card or PayPal), each with a QR code drawn by the page itself and, off the PS5, a link. Nothing is fetched: the user's phone opens the site. Ko-fi replaces Buy Me a Coffee.
+- **2026-12-12: a Bluetooth pad with no ids is known by its name, and the ids are stored** (issue 27). A PowerA Switch pad answers `0000:0000` and calls itself "Lic2 Pro Controller": it was read as generic, with the wrong buttons and no Map buttons, which needs a model id. Names match exactly, and pads that give ids are not affected.
 - **2026-12-05: OmniPad holds `/dev/klog` from start-up to shutdown** (issue 22). It takes one reader, and ps5debug-NG's logger took it between two pads, while its server on port 3232 sent nothing. The port 3232 server is now used only when another program held `/dev/klog` first. The cost: while OmniPad runs, no other program reads `/dev/klog`.
 - **2026-12-03: both kernel log lines that announce a virtual pad are read** (`klog_parse.h`). Only the login manager's was. After rest mode it can be missing (report AQDP), and the pad stayed "ready" with no handle.
 - **2026-11-08: a Switch-mode USB device starts on its reader thread** (`PADDRV_SLOW_START`). An 8BitDo adapter in that mode took 15 s to answer the handshake, which stopped the main loop, read as rest mode and released every pad. Other drivers keep their start-up path.

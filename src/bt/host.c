@@ -835,8 +835,14 @@ static void sdp_finish(host_t *h, link_t *l, int ok)
         } else {
             log_line("pad %s: no Device ID record, treating it as generic", addr_str(l->addr));
         }
-        if (!vid && !pid && ids_from_name(l->name, &vid, &pid))
+        if (!vid && !pid && ids_from_name(l->name, &vid, &pid)) {
+            /* Stored, because only a search gives the name: a pad calling back would be generic again */
+            db_rec *r = db_put(h, l->addr);
+            r->vid = vid;
+            r->pid = pid;
+            db_save(h);
             log_line("pad %s: it says it is a \"%s\": read as %04x:%04x", addr_str(l->addr), l->name, vid, pid);
+        }
         l->vid = vid;
         l->pid = pid;
         l->ids_known = 1;
@@ -1540,6 +1546,7 @@ static int ids_from_name(const char *name, uint16_t *vid, uint16_t *pid)
     static const struct { const char *name; uint16_t vid, pid; } k[] = {
         { "Wireless Controller",      0x054C, 0x05C4 },     /* DualShock 4 and its clones */
         { "Pro Controller",           0x057E, 0x2009 },     /* Switch Pro and pads emulating it */
+        { "Lic2 Pro Controller",      0x057E, 0x2009 },     /* PowerA's licensed Switch pad (issue 27) */
         { "Xbox Wireless Controller", 0x045E, 0x02E0 },     /* Xbox One S, and clones in Xbox mode */
     };
     size_t i;

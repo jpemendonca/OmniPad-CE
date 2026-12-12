@@ -241,8 +241,39 @@ static void test_parse_shortFrames_areRefused(void)
     CHECK(basic == PARSE_NONE, "a cut 0x01 report is not read past its end");
 }
 
+/* Report 0x3F, which the PowerA of issue 27 sends. Read as a generic pad, its user saw Y do nothing,
+ * X press Square, L press Triangle and R do nothing. */
+static void test_switch_parse_simpleReport_placesButtonsByPosition(void)
+{
+    /* arrange */
+    static const struct { uint8_t b1, b2; uint32_t want; const char *name; } k[] = {
+        { 0x01, 0, PAD_CROSS, "B" },    { 0x02, 0, PAD_CIRCLE, "A" },
+        { 0x04, 0, PAD_SQUARE, "Y" },   { 0x08, 0, PAD_TRIANGLE, "X" },
+        { 0x10, 0, PAD_L1, "L" },       { 0x20, 0, PAD_R1, "R" },
+        { 0x40, 0, PAD_L2, "ZL" },      { 0x80, 0, PAD_R2, "ZR" },
+        { 0, 0x01, PAD_CREATE, "-" },   { 0, 0x02, PAD_OPTIONS, "+" },
+        { 0, 0x04, PAD_L3, "L3" },      { 0, 0x08, PAD_R3, "R3" },
+        { 0, 0x10, PAD_PS, "Home" },    { 0, 0x20, PAD_TOUCHPAD, "Capture" },
+    };
+
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        const pad_profile *p = open_profile(0x057E, 0x2009);
+        unsigned char rep[12] = { 0x3F, k[i].b1, k[i].b2, 8, 0, 0x80, 0, 0x80, 0, 0x80, 0, 0x80 };
+        pad_state st;
+        pad_state_reset(&st);
+
+        /* act */
+        int r = p->parse(g_ctx, rep, sizeof rep, &st);
+
+        /* assert */
+        CHECK(r == PARSE_OK && st.buttons == k[i].want, "%s gives %08x, expected %08x", k[i].name,
+              (unsigned)st.buttons, (unsigned)k[i].want);
+    }
+}
+
 int main(void)
 {
+    test_switch_parse_simpleReport_placesButtonsByPosition();
     test_profile_find_validatedPads_keepTheirProfile();
     test_xbox_parse_realFrames_readSticks();
     test_xbox_parse_seriesButtons_mapToDualSense();

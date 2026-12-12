@@ -139,8 +139,30 @@ static void test_server_close_keeps_link(void)
     CHECK(l->sdps.st == CH_CLOSED, "server channel closed");
 }
 
+/* The PowerA in issue 27 answers the Device ID question with 0000:0000, so only its name tells
+ * what it is, and only a search gives the name: the ids have to be in the store when it calls back. */
+static void test_ids_from_name(const char *name, unsigned want_vid, unsigned want_pid)
+{
+    static const unsigned char zero_ids[] = { 0x35, 0x0c, 0x09, 0x02, 0x01, 0x09, 0x00, 0x00,
+                                              0x09, 0x02, 0x02, 0x09, 0x00, 0x00 };
+    link_t *l = fresh_link();
+    snprintf(g_h.db_path, sizeof g_h.db_path, "build/test_bt_sdp.db");
+    snprintf(l->name, sizeof l->name, "%s", name);
+    memcpy(l->sdp_buf, zero_ids, sizeof zero_ids);
+    l->sdp_len = sizeof zero_ids;
+    l->sdp_query = SDP_Q_IDS;
+    sdp_finish(&g_h, l, 1);
+    CHECK(l->ids_known && l->vid == want_vid && l->pid == want_pid, "\"%s\" read as %04x:%04x, expected %04x:%04x",
+          name, l->vid, l->pid, want_vid, want_pid);
+    const db_rec *r = db_find(&g_h, l->addr);
+    CHECK(r && r->vid == want_vid && r->pid == want_pid, "\"%s\": ids kept for when it calls back", name);
+}
+
 int main(void)
 {
+    test_ids_from_name("Lic2 Pro Controller", 0x057e, 0x2009);
+    test_ids_from_name("Pro Controller", 0x057e, 0x2009);
+    test_ids_from_name("Some Pro Controller", 0, 0);
     test_channel_accepted();
     test_search_attribute();
     test_no_match();
