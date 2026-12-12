@@ -224,12 +224,11 @@ static int fake_elfldr_start(fake_elfldr_t *srv)
 
 static void fake_elfldr_stop(fake_elfldr_t *srv)
 {
-    if (srv->listen_fd >= 0) {
-        shutdown(srv->listen_fd, SHUT_RDWR);
-        close(srv->listen_fd);
-        srv->listen_fd = -1;
-    }
+    /* Join first: the whole file can sit in the socket buffers before accept() runs, and closing the
+     * listener then loses it. accept() gives up by itself after 2 s. */
     pthread_join(srv->thr, NULL);
+    close(srv->listen_fd);
+    srv->listen_fd = -1;
 }
 
 static uint16_t unused_loopback_port(void)
