@@ -128,9 +128,10 @@ static int parse_ps3_stick(const uint8_t *data, size_t len, pad_state_t *st)
  * brake (L2) and accelerator (R2). The buttons follow the Linux gamepad order A, B, C, X, Y, Z, L1,
  * R1, L2, R2, Select, Start, Home, L3, R3. Read as XInput, the hat and the sticks became buttons and
  * the triggers pressed PS. Its report 0x02 carries volume keys, not input. */
-#define GAMESIR_HID_REPORT 10
+#define GAMESIR_HID_INPUT 9
 
-static int parse_gamesir_hid(const uint8_t *data, size_t len, pad_state_t *st)
+/* The nine bytes of input, after the report id if there is one */
+static void read_gamesir_hid(const uint8_t *in, pad_state_t *st)
 {
     static const struct { uint8_t bit; uint32_t button; } k_buttons[] = {
         { 0, PAD_BTN_CROSS }, { 1, PAD_BTN_CIRCLE }, { 3, PAD_BTN_SQUARE }, { 4, PAD_BTN_TRIANGLE },
@@ -141,23 +142,40 @@ static int parse_gamesir_hid(const uint8_t *data, size_t len, pad_state_t *st)
                                        PAD_DPAD_DOWN | PAD_DPAD_RIGHT, PAD_DPAD_DOWN,
                                        PAD_DPAD_DOWN | PAD_DPAD_LEFT, PAD_DPAD_LEFT, PAD_DPAD_UP | PAD_DPAD_LEFT };
 
-    if (len > 0 && data[0] != 0x05) return PAD_PARSE_STATUS;
-    if (len < GAMESIR_HID_REPORT) return 0;
     pad_state_neutral(st);
-    uint32_t b = (uint32_t)data[1] | (uint32_t)data[2] << 8;
+    uint32_t b = (uint32_t)in[0] | (uint32_t)in[1] << 8;
     for (size_t i = 0; i < sizeof(k_buttons) / sizeof(k_buttons[0]); i++)
         if (b & (1u << k_buttons[i].bit)) st->buttons |= k_buttons[i].button;
-    if ((data[3] & 0x0f) < 8) st->buttons |= k_hat[data[3] & 0x0f];
-    st->lx = data[4];
-    st->ly = data[5];
-    st->rx = data[6];
-    st->ry = data[7];
-    st->l2 = data[8];
-    st->r2 = data[9];
+    if ((in[2] & 0x0f) < 8) st->buttons |= k_hat[in[2] & 0x0f];
+    st->lx = in[3];
+    st->ly = in[4];
+    st->rx = in[5];
+    st->ry = in[6];
+    st->l2 = in[7];
+    st->r2 = in[8];
     if (st->buttons & PAD_BTN_L2) st->l2 = st->l2 ? st->l2 : 255;
     if (st->buttons & PAD_BTN_R2) st->r2 = st->r2 ? st->r2 : 255;
     if (st->l2 >= PAD_TRIGGER_DIGITAL_THRESHOLD) st->buttons |= PAD_BTN_L2;
     if (st->r2 >= PAD_TRIGGER_DIGITAL_THRESHOLD) st->buttons |= PAD_BTN_R2;
+}
+
+static int parse_gamesir_hid(const uint8_t *data, size_t len, pad_state_t *st)
+{
+    if (len > 0 && data[0] != 0x05) return PAD_PARSE_STATUS;
+    if (len < 1 + GAMESIR_HID_INPUT) return 0;
+    read_gamesir_hid(data + 1, st);
+    return 1;
+}
+
+/* GameSir G7 Pro in its HID mode (3537:1022), from its report descriptor (report 44NU, issue 25): the
+ * same nine bytes with no report id. A 20-byte report is XInput, in case a mode uses it on this ID. */
+#define XINPUT_REPORT 20
+
+static int parse_gamesir_g7_pro(const uint8_t *data, size_t len, pad_state_t *st)
+{
+    if (len >= XINPUT_REPORT) return usb_parse_input_report(CTRL_XBOX_XINPUT, data, len, st);
+    if (len < GAMESIR_HID_INPUT) return 0;
+    read_gamesir_hid(data, st);
     return 1;
 }
 
@@ -204,6 +222,7 @@ static const pad_driver_t k_drivers[] = {
      * console took screenshots), and its counter climbed on the left stick (report 89RJ). */
     { 0x3537, 0x1075, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
     { 0x3537, 0x1082, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, WIRED,  0, 0, parse_gamesir_hid, NULL },
+    { 0x3537, 0x1022, "GameSir G7 Pro",                 CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, parse_gamesir_g7_pro, NULL },
     { 0x3537, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x0e8f, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x1a34, 0xf517, "Machenike 2.4G Wireless Dongle", CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL,

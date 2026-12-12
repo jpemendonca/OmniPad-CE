@@ -48,6 +48,7 @@ static const expect_t k_expect[] = {
     { 0x045e, 0x02ea, 0, "Xbox Controller (USB/XInput)",   CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x3537, 0x1075, 0, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x3537, 0x1082, 0, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
+    { 0x3537, 0x1022, 0, "GameSir G7 Pro",                 CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x3537, 0x1234, 0, "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x045e, 0x0719, 1, "Xbox 360 Wireless Receiver",     CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, 0, 0 },
     { 0x054c, 0x09cc, 0, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
@@ -632,6 +633,62 @@ static void test_gamesirHid_volumeReport_isStatus(void)
     CHECK(parsed == PAD_PARSE_STATUS, "not input and not unknown, got %d", parsed);
 }
 
+/* ---- GameSir G7 Pro in HID mode (3537:1022): reports from 44NU, the same layout with no report id ---- */
+
+static int parse_g7pro(const char *hex, pad_state_t *st)
+{
+    uint8_t buf[64];
+    size_t len = parse_hex(hex, buf, sizeof(buf));
+    pad_state_neutral(st);
+    return pad_driver_parse(pad_driver_lookup(0x3537, 0x1022), buf, len, st);
+}
+
+static void test_g7pro_atRest_pressesNothing(void)
+{
+    /* arrange: read as XInput, this held Triangle, the D-pad and pushed the left stick */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_g7pro("00 00 0f 80 80 80 80 00 00", &st);
+
+    /* assert */
+    CHECK(parsed == 1 && st.buttons == 0, "nothing is held at rest, got 0x%08x", st.buttons);
+    CHECK(st.lx == 128 && st.ly == 128 && st.rx == 128 && st.ry == 128, "sticks centred, got %d,%d %d,%d", st.lx, st.ly, st.rx, st.ry);
+}
+
+static void test_g7pro_buttonsSticksAndTriggers_areRead(void)
+{
+    /* arrange */
+    pad_state_t st;
+
+    /* act: A, B, Home, the hat to the left, then both sticks (recorded), then both triggers */
+    parse_g7pro("01 00 0f 80 80 80 80 00 00", &st); uint32_t a = st.buttons;
+    parse_g7pro("02 00 0f 80 80 80 80 00 00", &st); uint32_t b = st.buttons;
+    parse_g7pro("00 10 0f 80 80 80 80 00 00", &st); uint32_t home = st.buttons;
+    parse_g7pro("00 00 06 80 80 80 80 00 00", &st); uint32_t left = st.buttons;
+    parse_g7pro("00 00 0f ec a3 10 bf 00 00", &st); pad_state_t sticks = st;
+    parse_g7pro("00 00 0f 80 80 80 80 d9 ff", &st);
+
+    /* assert */
+    CHECK(a == PAD_BTN_CROSS && b == PAD_BTN_CIRCLE, "A and B, got 0x%08x 0x%08x", a, b);
+    CHECK(home == PAD_BTN_PS && left == PAD_DPAD_LEFT, "Home and hat, got 0x%08x 0x%08x", home, left);
+    CHECK(sticks.buttons == 0 && sticks.lx == 0xec && sticks.ly == 0xa3 && sticks.rx == 0x10 && sticks.ry == 0xbf,
+          "the sticks press nothing, got 0x%08x %d,%d %d,%d", sticks.buttons, sticks.lx, sticks.ly, sticks.rx, sticks.ry);
+    CHECK(st.l2 == 0xd9 && st.r2 == 0xff && st.buttons == (PAD_BTN_L2 | PAD_BTN_R2), "triggers, got %d %d 0x%08x", st.l2, st.r2, st.buttons);
+}
+
+static void test_g7pro_xinputReport_stillDecoded(void)
+{
+    /* arrange: A pressed, in the 20-byte XInput layout */
+    pad_state_t st;
+
+    /* act */
+    int parsed = parse_g7pro("00 14 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", &st);
+
+    /* assert */
+    CHECK(parsed == 1 && st.buttons == PAD_BTN_CROSS && st.lx == 128, "XInput on this ID, got 0x%08x LX=%d", st.buttons, st.lx);
+}
+
 static void test_dragonrise_severalReports_readsTheLast(void)
 {
     /* arrange: the PS5 handed over 64 bytes, eight reports in a row */
@@ -673,6 +730,9 @@ int main(void)
     test_gamesirHid_buttonsAndHat_areRead();
     test_gamesirHid_sticksAndTriggers_areRead();
     test_gamesirHid_volumeReport_isStatus();
+    test_g7pro_atRest_pressesNothing();
+    test_g7pro_buttonsSticksAndTriggers_areRead();
+    test_g7pro_xinputReport_stillDecoded();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 

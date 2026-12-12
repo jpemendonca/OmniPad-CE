@@ -48,6 +48,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **Flydigi Vader 5 Pro** | 2.4GHz USB Dongle | 🟢 **Verified on PS5 Hardware (community)** | A user reported it working on its 2.4 GHz dongle (30 Nov). Its USB ID was not reported. |
 | **GameSir G7 SE** | USB cable (`3537:1075`) | 🟢 **Verified on PS5 Hardware (community)** | An Xbox-licensed wired pad. Read as an Xbox pad, confirmed working by a user (29 Nov), from the release after 1.7.2. |
 | **GameSir G7 SE (HID mode)** | USB cable (`3537:1082`) | 🟢 **Verified on PS5 Hardware (community)** | The same pad in its HID mode. Read from its report layout, confirmed working by a user (10 Dec), from the release after 1.7.4. |
+| **GameSir G7 Pro (WUCHANG, HID mode)** | USB cable (`3537:1022`) | 🟡 **Experimental (Spec-Implemented)** | Read from its report layout (issue #25), from the release after 1.7.5. Its 2.4 GHz dongle (`3537:10ab`) is not read correctly yet. |
 | **GameSir G7 Pro 8K** | 2.4GHz USB Dongle | 🟢 **Verified on PS5 Hardware (community)** | A user on r/ps5homebrew reported it working well. Its USB ID was not reported. |
 | **Logitech Gamepads (F310, F710)** | USB Cable / 2.4G Receiver | 🟡 **Experimental (Spec-Implemented)** | Operates in either XInput or standard HID mode. |
 | **Generic PC USB Gamepads** | Standard USB Cable | 🟡 **Experimental (Spec-Implemented)** | 10-byte standard HID descriptor normalization. |
