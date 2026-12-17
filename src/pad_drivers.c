@@ -1,4 +1,8 @@
 #include "pad_drivers.h"
+#include "log.h"
+
+#include <stdlib.h>
+#include <string.h>
 
 #define WIRED   CONN_USB_WIRED
 #define DONGLE  CONN_USB_DONGLE_24G
@@ -182,11 +186,12 @@ static int parse_gamesir_g7_pro(const uint8_t *data, size_t len, pad_state_t *st
 /* Recognised by VID/PID. Exact entries must come before the vendor-wide (pid 0) entry of
  * the same vendor: the first match wins. */
 static const pad_driver_t k_drivers[] = {
-    /* Nintendo */
-    { 0x057e, 0x2009, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START, NULL, NULL },
-    { 0x057e, 0x2017, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START, NULL, NULL },
-    { 0x057e, 0x2019, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START, NULL, NULL },
-    { 0x057e, 0x201a, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START, NULL, NULL },
+    /* Nintendo. A genuine Switch Pro on the cable reached only 26..213 on its left stick and rested
+     * at 117 (report NGCX, issue 29): its sticks are calibrated from its own reports. */
+    { 0x057e, 0x2009, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
+    { 0x057e, 0x2017, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
+    { 0x057e, 0x2019, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
+    { 0x057e, 0x201a, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
 
     /* Sony */
     { 0x054c, 0x05c4, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4, WIRED, 0, 0, NULL,
@@ -322,4 +327,66 @@ int pad_driver_parse(const pad_driver_t *drv, const uint8_t *data, size_t len, p
     int parsed = usb_parse_input_report(drv->type, data, len, st);
     if (!parsed) parsed = usb_parse_input_report(CTRL_GENERIC_HID, data, len, st);
     return parsed;
+}
+
+/* The first STICK_CAL_N reports give the rest position, if the sticks stayed still (STICK_CAL_SPREAD)
+ * and near the middle (STICK_CAL_MAX); otherwise the middle is kept. Each direction then reaches full
+ * scale at STICK_CAL_REACH from rest, and further once the stick has gone further: a pad with the full
+ * range loses it only until its first push to the edge. The same rule as the Bluetooth Switch pads
+ * (bt/bt_profiles.c), on 8-bit values. */
+#define STICK_CAL_N      16
+#define STICK_CAL_SPREAD 8
+#define STICK_CAL_MAX    62
+#define STICK_CAL_REACH  88
+
+void pad_stick_cal_reset(pad_stick_cal_t *cal)
+{
+    memset(cal, 0, sizeof(*cal));
+    for (int i = 0; i < 4; i++) {
+        cal->rest[i] = 128;
+        cal->neg[i] = cal->pos[i] = STICK_CAL_REACH;
+    }
+}
+
+static void learn_rest(pad_stick_cal_t *cal, const uint8_t v[4])
+{
+    for (int i = 0; i < 4; i++) {
+        if (cal->n == 0) cal->lo[i] = cal->hi[i] = v[i];
+        if (v[i] < cal->lo[i]) cal->lo[i] = v[i];
+        if (v[i] > cal->hi[i]) cal->hi[i] = v[i];
+        cal->sum[i] = (uint16_t)(cal->sum[i] + v[i]);
+    }
+    if (++cal->n < STICK_CAL_N) return;
+    for (int i = 0; i < 4; i++) {
+        int avg = cal->sum[i] / STICK_CAL_N;
+        int still = cal->hi[i] - cal->lo[i] <= STICK_CAL_SPREAD;
+        int near = abs(avg - 128) <= STICK_CAL_MAX;
+        cal->rest[i] = (uint8_t)(still && near ? avg : 128);
+    }
+    cal->done = 1;
+    log_line("pad_drivers: stick rest %d %d %d %d", cal->rest[0], cal->rest[1], cal->rest[2], cal->rest[3]);
+}
+
+static uint8_t stretch(pad_stick_cal_t *cal, int i, uint8_t v)
+{
+    int d = (int)v - cal->rest[i];
+    int out;
+
+    if (d > 0) {
+        if (d > cal->pos[i]) cal->pos[i] = (uint8_t)d;
+        out = 128 + d * 127 / cal->pos[i];
+    } else {
+        if (-d > cal->neg[i]) cal->neg[i] = (uint8_t)-d;
+        out = 128 + d * 128 / cal->neg[i];
+    }
+    return (uint8_t)(out < 0 ? 0 : out > 255 ? 255 : out);
+}
+
+void pad_stick_cal_apply(pad_stick_cal_t *cal, pad_state_t *st)
+{
+    uint8_t *axis[4] = { &st->lx, &st->ly, &st->rx, &st->ry };
+    uint8_t v[4] = { st->lx, st->ly, st->rx, st->ry };
+
+    if (!cal->done) learn_rest(cal, v);
+    for (int i = 0; i < 4; i++) *axis[i] = stretch(cal, i, v[i]);
 }

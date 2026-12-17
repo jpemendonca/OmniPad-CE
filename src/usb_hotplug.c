@@ -373,6 +373,8 @@ static void *usb_reader_worker(void *arg)
     uint8_t last_raw[RAW_LOG_BYTES];
     int last_raw_len = 0;
     uint32_t reports = 0, unparsed = 0, last_buttons = 0;
+    pad_stick_cal_t stick_cal;
+    pad_stick_cal_reset(&stick_cal);
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
              dev->slot, dev->name, dev->dev_path);
@@ -490,6 +492,7 @@ static void *usb_reader_worker(void *arg)
                 capture_add(CAPTURE_KIND_USB, dev->slot, dev->vid, dev->pid, report, n, parsed,
                             st.buttons, st.lx, st.ly, st.rx, st.ry, st.l2, st.r2);
             }
+            if (parsed && (dev->drv->flags & PADDRV_STICK_CAL)) pad_stick_cal_apply(&stick_cal, &st);
             if (parsed) {
                 st.conn_type = dev->conn_type;
                 st.vid = dev->vid;

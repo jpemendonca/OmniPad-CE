@@ -55,7 +55,7 @@ static const expect_t k_expect[] = {
     { 0x054c, 0x0268, 0, "Sony DualShock 3 (USB)",         CTRL_SONY_DS3,    CONN_USB_WIRED,      0,     0, 0 },
     { 0x0f0d, 0x0055, 0, "Horipad 4 FPS (USB)",            CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
     { 0x0f0d, 0x0066, 0, "Horipad 4 FPS Plus (USB)",       CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
-    { 0x057e, 0x2009, 0, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, CONN_USB_WIRED, 0, PADDRV_SLOW_START, 0 },
+    { 0x057e, 0x2009, 0, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, CONN_USB_WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, 0 },
     { 0x0738, 0x8838, 0, "Mad Catz FightStick TE (PS3)",   CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x0738, 0x1234, 0, "Generic USB HID Gamepad",        CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x2dc8, 0x3012, 0, "8BitDo Adapter/Pad (USB)",       CTRL_8BITDO_ADAPTER, CONN_USB_DONGLE_24G, 60000, 0, 0 },
@@ -701,6 +701,100 @@ static void test_dragonrise_severalReports_readsTheLast(void)
     CHECK(parsed && st.ly == 0 && st.buttons == 0, "the newest report is read, got LY=%d 0x%08x", st.ly, st.buttons);
 }
 
+/* ---- stick calibration (PADDRV_STICK_CAL) ---- */
+
+static pad_state_t sticks(uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry)
+{
+    pad_state_t st;
+    pad_state_neutral(&st);
+    st.lx = lx; st.ly = ly; st.rx = rx; st.ry = ry;
+    return st;
+}
+
+/* The genuine Switch Pro of report NGCX: at rest 117,128 122,142 */
+static void connect_ngcx(pad_stick_cal_t *cal)
+{
+    pad_stick_cal_reset(cal);
+    for (int i = 0; i < 16; i++) {
+        pad_state_t st = sticks(117, 128, 122, 142);
+        pad_stick_cal_apply(cal, &st);
+    }
+}
+
+static void test_pad_stick_cal_restOffCentre_isCentred(void)
+{
+    /* arrange */
+    pad_stick_cal_t cal;
+    connect_ngcx(&cal);
+    pad_state_t st = sticks(117, 128, 122, 142);
+
+    /* act */
+    pad_stick_cal_apply(&cal, &st);
+
+    /* assert */
+    CHECK(st.lx == 128 && st.ly == 128 && st.rx == 128 && st.ry == 128,
+          "a pad left alone reads as centred, got %d,%d %d,%d", st.lx, st.ly, st.rx, st.ry);
+}
+
+static void test_pad_stick_cal_ngcxEdges_reachFullScale(void)
+{
+    /* arrange: the farthest values the user got from each direction (issue 29) */
+    pad_stick_cal_t cal;
+    connect_ngcx(&cal);
+    pad_state_t left = sticks(26, 130, 26, 137), up = sticks(127, 34, 130, 36);
+    pad_state_t right = sticks(213, 128, 222, 132), down = sticks(127, 241, 131, 234);
+
+    /* act */
+    pad_stick_cal_apply(&cal, &left);
+    pad_stick_cal_apply(&cal, &up);
+    pad_stick_cal_apply(&cal, &right);
+    pad_stick_cal_apply(&cal, &down);
+
+    /* assert */
+    CHECK(left.lx == 0 && left.rx == 0, "left reaches 0, got %d %d", left.lx, left.rx);
+    CHECK(up.ly == 0 && up.ry == 0, "up reaches 0, got %d %d", up.ly, up.ry);
+    CHECK(right.lx == 255 && right.rx == 255, "right reaches 255, got %d %d", right.lx, right.rx);
+    CHECK(down.ly == 255 && down.ry == 255, "down reaches 255, got %d %d", down.ly, down.ry);
+}
+
+static void test_pad_stick_cal_fullRangePad_keepsItsScaleAfterOnePush(void)
+{
+    /* arrange: a pad that rests at 128 and reaches 255 */
+    pad_stick_cal_t cal;
+    pad_stick_cal_reset(&cal);
+    for (int i = 0; i < 16; i++) {
+        pad_state_t st = sticks(128, 128, 128, 128);
+        pad_stick_cal_apply(&cal, &st);
+    }
+    pad_state_t edge = sticks(255, 128, 128, 128), half = sticks(192, 128, 128, 128);
+
+    /* act */
+    pad_stick_cal_apply(&cal, &edge);
+    pad_stick_cal_apply(&cal, &half);
+
+    /* assert */
+    CHECK(edge.lx == 255, "the edge is full scale, got %d", edge.lx);
+    CHECK(half.lx == 192, "after one push to the edge a half push is read as it is, got %d", half.lx);
+}
+
+static void test_pad_stick_cal_movedWhileConnecting_keepsTheMiddle(void)
+{
+    /* arrange: the left stick was being pushed while the pad connected */
+    pad_stick_cal_t cal;
+    pad_stick_cal_reset(&cal);
+    for (int i = 0; i < 16; i++) {
+        pad_state_t st = sticks((uint8_t)(100 + i * 4), 128, 128, 128);
+        pad_stick_cal_apply(&cal, &st);
+    }
+    pad_state_t st = sticks(128, 128, 128, 128);
+
+    /* act */
+    pad_stick_cal_apply(&cal, &st);
+
+    /* assert */
+    CHECK(st.lx == 128, "a stick that moved is not taken as its rest, got %d", st.lx);
+}
+
 int main(void)
 {
     test_driver_table();
@@ -733,6 +827,10 @@ int main(void)
     test_g7pro_atRest_pressesNothing();
     test_g7pro_buttonsSticksAndTriggers_areRead();
     test_g7pro_xinputReport_stillDecoded();
+    test_pad_stick_cal_restOffCentre_isCentred();
+    test_pad_stick_cal_ngcxEdges_reachFullScale();
+    test_pad_stick_cal_fullRangePad_keepsItsScaleAfterOnePush();
+    test_pad_stick_cal_movedWhileConnecting_keepsTheMiddle();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 

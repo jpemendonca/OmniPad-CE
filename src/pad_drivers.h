@@ -23,6 +23,7 @@
 #define PADDRV_XINPUT_LED_OUT  (1u << 2)  /* set the player LED on the interrupt OUT endpoint once connected */
 #define PADDRV_SHARE_END_26    (1u << 3)  /* Xbox Series: Share is bit 0 of the byte 26 from the report's end; it acts as the touchpad */
 #define PADDRV_SLOW_START      (1u << 4)  /* run its handshake on the reader thread: it can take 15 s */
+#define PADDRV_STICK_CAL       (1u << 5)  /* sticks short of full travel: learn rest and reach, see pad_stick_cal_apply */
 
 /* What a parser returns for a packet it knows that carries no input, such as a link status packet:
  * not counted or logged as unparsed. 1 is input, 0 a packet it does not know. */
@@ -52,5 +53,23 @@ const pad_driver_t *pad_driver_for_xinput_class(uint16_t vid, uint16_t pid);
 /* Decode one input report with the driver's parser, falling back to the generic HID layout.
  * Returns 1 for input, 0 for an unknown packet, PAD_PARSE_STATUS for a known one without input. */
 int pad_driver_parse(const pad_driver_t *drv, const uint8_t *data, size_t len, pad_state_t *st);
+
+/* What a reader thread learns about one pad's sticks, from its own reports */
+typedef struct {
+    uint8_t  n;          /* reports seen while learning the rest position */
+    uint8_t  done;
+    uint8_t  lo[4], hi[4];
+    uint16_t sum[4];
+    uint8_t  rest[4];    /* lx, ly, rx, ry at rest */
+    uint8_t  neg[4];     /* farthest reach below and above rest */
+    uint8_t  pos[4];
+} pad_stick_cal_t;
+
+/* Start learning a newly connected pad's sticks */
+void pad_stick_cal_reset(pad_stick_cal_t *cal);
+
+/* Centre the sticks on their rest position and stretch each direction to its farthest reach so far,
+ * for a driver with PADDRV_STICK_CAL. Changes st in place. */
+void pad_stick_cal_apply(pad_stick_cal_t *cal, pad_state_t *st);
 
 #endif /* PAD_DRIVERS_H */
