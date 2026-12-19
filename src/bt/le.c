@@ -25,6 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#define OP_WRITE_LE_HOST         0x0C6D
 #define OP_LE_SET_EVENT_MASK     0x2001
 #define OP_LE_READ_BUFFER_SIZE   0x2002
 #define OP_LE_SET_SCAN_PARAMS    0x200B
@@ -174,18 +175,30 @@ void host_set_le_quiet_when_linked(host_t *h, int quiet)
     h->le_quiet_linked = quiet;
 }
 
-void le_setup(host_t *h)
+void le_setup(host_t *h, int le_host)
 {
     /* LE events: connection complete, advertising report, connection
      * update, remote features, LTK request, ..., P-256 key, DHKey,
      * enhanced connection complete; OmniPad: and PHY update complete, logged (issue 14). */
     static const uint8_t mask[8] = { 0xFF, 0x0B, 0, 0, 0, 0, 0, 0 };
+    /* Bluetooth 4.0 defines just the first five LE subevents. */
+    static const uint8_t mask40[8] = { 0x1F };
     /* Active scanning (names come in scan responses), 30 ms every 60 ms: OmniPad, half the
      * time is left for calls and the Classic search (see le_poll for the lighter scan). */
     static const uint8_t scan[7] = { 0x01, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00 };
 
-    if (!hci_sync(h, OP_LE_SET_EVENT_MASK, mask, 8)) {
-        log_line("le: the controller does not do LE");
+    /* OmniPad: CSR8510 rev 22bb resets with LE Host off and rejects newer event bits. */
+    if (chip_is_csr8510(h) && le_host < 0) {
+        log_line("le: CSR8510 LE support unavailable, Classic only");
+        return;
+    }
+    if (chip_is_csr8510(h) && !le_host) {
+        static const uint8_t on[2] = { 1, 0 };
+        h->le_host_changed = hci_sync(h, OP_WRITE_LE_HOST, on, sizeof on);
+        if (!h->le_host_changed) log_line("le: could not enable LE Host on CSR8510");
+    }
+    if (!hci_sync(h, OP_LE_SET_EVENT_MASK, chip_is_csr8510(h) ? mask40 : mask, 8)) {
+        log_line("le: event mask failed, Classic only");
         h->le_ok = 0;
         return;
     }
@@ -197,7 +210,12 @@ void le_setup(host_t *h)
         h->lep.credits = h->lep.max = h->cc[8];
         log_line("le: %d LE buffers of %u bytes", h->lep.max, h->le_mtu);
     }
-    hci_sync(h, OP_LE_SET_SCAN_PARAMS, scan, 7);
+    int scan_ok = hci_sync(h, OP_LE_SET_SCAN_PARAMS, scan, 7);
+    if (chip_is_csr8510(h)) {
+        h->le_ok = scan_ok;
+        if (!scan_ok) log_line("le: CSR8510 scan parameters failed, Classic only");
+        return;     /* no Read Local P-256 on Bluetooth 4.0 */
+    }
     /* Answered by an LE event; without it, pairing falls back to legacy. */
     send_cmd(h, OP_LE_READ_LOCAL_P256, NULL, 0);
 }
@@ -209,7 +227,7 @@ void le_shutdown(host_t *h)
 
     int i;
 
-    if (h->le_ok && h->le_scanning) {
+    if (h->le_scanning || h->le_scan_pending) {
         hci_sync(h, OP_LE_SET_SCAN_ENABLE, off, 2);
         h->le_scanning = 0;
     }
@@ -220,6 +238,8 @@ void le_shutdown(host_t *h)
             hci_sync(h, OP_LE_CREATE_CONN_CANCEL, NULL, 0);
             break;
         }
+    if (h->le_host_changed && !hci_sync(h, OP_WRITE_LE_HOST, off, sizeof off))
+        log_line("le: could not restore LE Host on CSR8510");
 }
 
 /* ---- sending -------------------------------------------------------------------- */
@@ -311,8 +331,17 @@ static void le_create(host_t *h, link_t *l)
     uint8_t p[25], off[2] = { 0, 0 };
 
     /* Some controllers will not scan and connect at once. */
-    send_cmd(h, OP_LE_SET_SCAN_ENABLE, off, 2);
-    h->le_scanning = 0;
+    if (chip_is_csr8510(h)) {
+        /* OmniPad: an advert can arrive while a scan change is in flight.
+         * le_poll stops scanning for the pending link and handles refusals. */
+        if (h->le_scan_pending || h->le_scanning) {
+            l->le_s.retry_at = l->t_create;
+            return;
+        }
+    } else {
+        send_cmd(h, OP_LE_SET_SCAN_ENABLE, off, 2);
+        h->le_scanning = 0;
+    }
 
     put16(p, 0x0060);                   /* scan interval */
     put16(p + 2, 0x0030);               /* scan window */
@@ -433,12 +462,38 @@ static void on_advert(host_t *h, const uint8_t *r, int n)
     }
 }
 
+/* OmniPad: only mark a CSR scan active once the adapter acknowledges the change. */
+static void set_scan(host_t *h, int on, long now)
+{
+    uint8_t p[2] = { (uint8_t)on, 0 };
+    if (!send_cmd(h, OP_LE_SET_SCAN_ENABLE, p, 2)) {
+        log_line("le: could not queue scan change");
+        if (chip_is_csr8510(h)) h->le_scan_retry = now + 1000;
+        return;
+    }
+    if (chip_is_csr8510(h)) {
+        h->le_scan_pending = 1;
+        h->le_scan_want = on;
+    } else {
+        h->le_scanning = on;
+    }
+    h->t_scan = now;
+}
+
 void le_poll(host_t *h, long now)
 {
     int want = 0, i, j;
-    uint8_t p[2];
 
     if (!h->le_ok) return;
+    if (h->le_scan_pending) {
+        if (now - h->t_scan > 2000) {
+            log_line("le: CSR8510 scan command unanswered, stopping scan");
+            h->le_scan_pending = 0;
+            h->le_ok = 0;
+            send_cmd(h, OP_LE_SET_SCAN_ENABLE, (uint8_t[2]){ 0, 0 }, 2);
+        }
+        return;
+    }
     if (now < h->pair_until) want = 1;
     for (i = 0; i < h->ndb && !want; i++) {
         int linked = 0;
@@ -449,7 +504,8 @@ void le_poll(host_t *h, long now)
         if (!linked) want = 1;
     }
     for (i = 0; i < HOST_MAX_PADS; i++)
-        if (h->links[i].used && h->links[i].le && !h->links[i].connected) want = 0;
+        if (h->links[i].used && h->links[i].le &&
+            (!h->links[i].connected || (!h->links[i].ready && chip_is_csr8510(h)))) want = 0;
     /* Nor while a Classic pad is being called or set up: the scan takes the
      * radio all the time, and the pad, in pairing mode for a short while,
      * would not hear the call (page timeout). */
@@ -458,6 +514,10 @@ void le_poll(host_t *h, long now)
 
     /* OmniPad: never during a Classic search, they take turns (see host_poll) */
     if (h->inquiring) want = 0;
+    /* OmniPad: leave the CSR radio free before the next Classic inquiry. */
+    if (now < h->pair_until && !h->was_inquiring && now >= h->le_turn_until && chip_is_csr8510(h))
+        want = 0;
+    if (now < h->le_scan_retry) return;
 
     /* OmniPad: a stored LE pad that is off kept the radio scanning all the time, and a connected
      * DS4 fell to 28 reports/s with gaps over 1 s (PS5, 2 Nov). With a pad connected and no search
@@ -471,9 +531,8 @@ void le_poll(host_t *h, long now)
             static const uint8_t normal[7] = { 0x01, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00 };
             static const uint8_t slow[7] = { 0x01, 0x00, 0x04, 0x20, 0x00, 0x00, 0x00 };
             if (h->le_scanning) {
-                p[0] = p[1] = 0;
-                send_cmd(h, OP_LE_SET_SCAN_ENABLE, p, 2);
-                h->le_scanning = 0;
+                set_scan(h, 0, now);
+                if (chip_is_csr8510(h)) return;   /* change parameters after scan-off */
             }
             send_cmd(h, OP_LE_SET_SCAN_PARAMS, light ? slow : normal, 7);
             h->le_scan_light = light;
@@ -483,11 +542,7 @@ void le_poll(host_t *h, long now)
     /* OmniPad: only on a change. On a shared radio a reply could go astray, so upstream repeats
      * this every 5 s; here it would only be one more command while a pad is reporting. */
     if (want != h->le_scanning) {
-        p[0] = (uint8_t)want;
-        p[1] = 0;
-        send_cmd(h, OP_LE_SET_SCAN_ENABLE, p, 2);
-        h->le_scanning = want;
-        h->t_scan = now;
+        set_scan(h, want, now);
     }
 }
 
@@ -646,8 +701,19 @@ void le_on_complete(host_t *h, const unsigned char *ev, int len)
     link_t *l;
     unsigned op;
 
-    if (len < 8) return;
+    if (len < 6) return;
     op = le16(ev + 3);
+    if (op == OP_LE_SET_SCAN_ENABLE && h->le_scan_pending) {
+        int on = h->le_scan_want;
+        h->le_scan_pending = 0;
+        if (!ev[5]) h->le_scanning = on;
+        else {
+            log_line("le: CSR8510 scan %s failed (0x%02x)", on ? "on" : "off", ev[5]);
+            h->le_scan_retry = now_ms() + 1000;
+        }
+        return;
+    }
+    if (len < 8) return;
     if (op != OP_LE_READ_PHY && op != OP_READ_AUTH_PAYLOAD_TO) return;
     l = le_link_by_handle(h, le16(ev + 6) & 0x0FFF);
     if (op == OP_LE_READ_PHY && len >= 10)
@@ -1496,6 +1562,10 @@ void le_step(host_t *h, link_t *l, long now)
 
     if (!l->connected) {
         if (e->retry_at) {
+            if (chip_is_csr8510(h) && (!h->le_ok || now - l->t_create > T_LE_CONNECT)) {
+                link_disconnect(h, l, "LE scan did not stop");
+                return;
+            }
             if (now >= e->retry_at) le_create(h, l);
             return;
         }
