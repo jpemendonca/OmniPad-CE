@@ -536,7 +536,10 @@ static void *usb_reader_worker(void *arg)
             }
         }
 
-        usleep(4000); /* ~250 Hz polling tick */
+        /* Only back off when the pad had nothing to say. A report that just came
+         * in is parsed and latched above, and sleeping here would hold the next
+         * one back a full tick and cap a 1 kHz pad at 250 Hz. */
+        if (n <= 0) usleep(4000);
     }
 
 

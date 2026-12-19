@@ -69,10 +69,14 @@ typedef struct {
     uint32_t        inputs_received;
     int             consecutive_insert_errors;
     int             ps_pending_on_ready;
+    int             ps_activating;   /* ShellUI PS press under way: keep our frames off the slot */
 } internal_slot_t;
 
 static internal_slot_t g_slots[MAX_SLOTS];
 static pthread_mutex_t g_vpad_mutex = PTHREAD_MUTEX_INITIALIZER;
+/* Serialises the InsertData calls: vpad_poll feeds every slot from the main loop
+ * while a pad's reader thread also feeds its own slot the moment a report is parsed. */
+static pthread_mutex_t g_insert_mutex = PTHREAD_MUTEX_INITIALIZER;
 static mbus_bind_fn g_bind = NULL;
 static mbus_disconnect_fn g_disconnect = NULL;
 static mbus_unbind_fn g_unbind = NULL;
@@ -591,6 +595,48 @@ static void start_identification(int slot)
     }
 }
 
+/* The ShellUI PS press is a ptrace attach plus a dozen remote calls. Run inline it
+ * held g_vpad_mutex and the main loop for the whole exchange, stalling every pad's
+ * injection right after a new one connected. The physical PS button already takes
+ * this path off the main loop (vpad_update), so give it its own thread here too.
+ * ps_activating keeps inject_slot off the slot meanwhile: a frame of ours landing
+ * between its PS-down frames would cut the press short and the user picker could
+ * miss it. */
+static void *ps_activate_worker(void *arg)
+{
+    int slot = (int)(intptr_t)arg;
+    int32_t handle;
+
+    pthread_mutex_lock(&g_vpad_mutex);
+    handle = g_slots[slot].handle;
+    pthread_mutex_unlock(&g_vpad_mutex);
+    if (handle > 0) shellui_press_ps_button(handle);
+
+    pthread_mutex_lock(&g_vpad_mutex);
+    g_slots[slot].ps_activating = 0;
+    pthread_mutex_unlock(&g_vpad_mutex);
+    return NULL;
+}
+
+/* Caller holds g_vpad_mutex. */
+static void ps_activate_async(int slot)
+{
+    pthread_t t;
+    pthread_attr_t attr;
+
+    g_slots[slot].ps_activating = 1;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&t, &attr, ps_activate_worker, (void *)(intptr_t)slot) == 0) {
+        pthread_attr_destroy(&attr);
+        return;
+    }
+    pthread_attr_destroy(&attr);
+    /* No thread: press it inline rather than skip it */
+    if (g_slots[slot].handle > 0) shellui_press_ps_button(g_slots[slot].handle);
+    g_slots[slot].ps_activating = 0;
+}
+
 static void finish_identification(long now)
 {
     internal_slot_t *s = &g_slots[g_pending];
@@ -663,7 +709,7 @@ static void finish_identification(long now)
     /* ALWAYS trigger PS button inside SceShellUI to ensure profile dialog activation */
     if (s->handle > 0) {
         log_line("vpad: slot %d activating handle %d via ShellUI PS button", slot + 1, s->handle);
-        shellui_press_ps_button(s->handle);
+        ps_activate_async(slot);
     }
     s->ps_pending_on_ready = 0;
 
@@ -674,6 +720,92 @@ static void finish_identification(long now)
         log_line("vpad: slot %d ready (handle %d, alt %d, dev 0x%llx, user 0x%08x)",
                  slot, s->handle, s->alt_handle, (unsigned long long)s->device_id, (unsigned)s->user_id);
     }
+}
+
+/* One frame to slot i's virtual pad: the latched state, with the 500 ms neutral
+ * fallback for pads that do not own their link. vpad_poll calls this at 250 Hz to
+ * hold the pad alive, and vpad_update calls it the moment a report is parsed so a
+ * press is not held back to the next main-loop tick. Takes g_vpad_mutex itself. */
+static void inject_slot(int i, long now)
+{
+    pthread_mutex_lock(&g_insert_mutex);
+    pthread_mutex_lock(&g_vpad_mutex);
+    if (g_slots[i].status != VP_READY || g_slots[i].ps_activating ||
+        (g_slots[i].handle <= 0 && g_slots[i].alt_handle <= 0)) {
+        pthread_mutex_unlock(&g_vpad_mutex);
+        pthread_mutex_unlock(&g_insert_mutex);
+        return;
+    }
+
+    /* Reset latched state to neutral if no updates received for > 500ms (avoids stuck buttons on sleep).
+     * USB and Bluetooth pads are skipped: many only report on change, so a held button sends
+     * nothing new, and an unplug or a dropped link already removes the slot. */
+    pad_conn_type_t ct = g_slots[i].conn_type;
+    int own_link = ct == CONN_USB_WIRED || ct == CONN_USB_DONGLE_24G ||
+                   ct == CONN_BLUETOOTH_CLASSIC || ct == CONN_BLUETOOTH_LE;
+    if (!own_link && now - g_slots[i].last_update_time > 500) {
+        pad_state_neutral(&g_slots[i].pad_state);
+    }
+
+    if (g_slots[i].handle <= 0 && g_slots[i].alt_handle > 0) {
+        g_slots[i].handle = g_slots[i].alt_handle;
+        g_slots[i].alt_handle = -1;
+    }
+    PadData d;
+    uint64_t pad_time = 0;
+#ifdef __PROSPERO__
+    pad_time = sceKernelGetProcessTime();
+    if (pad_time > 1000) pad_time -= 1000;
+#else
+    pad_time = (uint64_t)now * 1000ULL;
+#endif
+    pad_data_from_state(&d, &g_slots[i].pad_state, pad_time);
+
+    int32_t handle = g_slots[i].handle;
+    int32_t alt_handle = g_slots[i].alt_handle;
+    g_slots[i].packets_injected++;
+    pthread_mutex_unlock(&g_vpad_mutex);
+
+#ifdef __PROSPERO__
+    int r = scePadVirtualDeviceInsertData(handle, &d);
+    if (r != 0 && alt_handle > 0) {
+        int r2 = scePadVirtualDeviceInsertData(alt_handle, &d);
+        if (r2 == 0) {
+            /* alt_handle accepted! Switch handles dynamically */
+            pthread_mutex_lock(&g_vpad_mutex);
+            g_slots[i].handle = alt_handle;
+            g_slots[i].alt_handle = handle;
+            g_slots[i].consecutive_insert_errors = 0;
+            pthread_mutex_unlock(&g_vpad_mutex);
+            log_line("vpad: slot %d switched to alt_handle %d (primary %d failed 0x%08x)",
+                     i, alt_handle, handle, (unsigned)r);
+            r = 0;
+        }
+    }
+
+    pthread_mutex_lock(&g_vpad_mutex);
+    if (r == 0) {
+        g_slots[i].consecutive_insert_errors = 0;
+    } else {
+        g_slots[i].consecutive_insert_errors++;
+        static long s_last_insert_err[MAX_SLOTS] = {0};
+        if (now - s_last_insert_err[i] > 3000) {
+            s_last_insert_err[i] = now;
+            log_line("vpad: slot %d InsertData(h=%d) error 0x%08x (fails: %d)",
+                     i, handle, (unsigned)r, g_slots[i].consecutive_insert_errors);
+        }
+        /* If handle fails repeatedly for > 250 consecutive ticks (~1000ms), handle is dead */
+        if (g_slots[i].consecutive_insert_errors >= 250) {
+            log_line("vpad: slot %d persistent InsertData error (0x%08x) — recycling virtual device",
+                     i + 1, (unsigned)r);
+            vpad_recycle_slot_locked(i);
+        }
+    }
+    pthread_mutex_unlock(&g_vpad_mutex);
+#else
+    (void)handle; (void)alt_handle;
+#endif
+    pthread_mutex_unlock(&g_insert_mutex);
 }
 
 void vpad_poll(long now)
@@ -727,81 +859,7 @@ void vpad_poll(long now)
 
 
     /* Continuous 250Hz injection of the last known state for all READY pads */
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        pthread_mutex_lock(&g_vpad_mutex);
-        if (g_slots[i].status == VP_READY && (g_slots[i].handle > 0 || g_slots[i].alt_handle > 0)) {
-            /* Reset latched state to neutral if no updates received for > 500ms (avoids stuck buttons on sleep).
-             * USB and Bluetooth pads are skipped: many only report on change, so a held button sends
-             * nothing new, and an unplug or a dropped link already removes the slot. */
-            pad_conn_type_t ct = g_slots[i].conn_type;
-            int own_link = ct == CONN_USB_WIRED || ct == CONN_USB_DONGLE_24G ||
-                           ct == CONN_BLUETOOTH_CLASSIC || ct == CONN_BLUETOOTH_LE;
-            if (!own_link && now - g_slots[i].last_update_time > 500) {
-                pad_state_neutral(&g_slots[i].pad_state);
-            }
-
-            if (g_slots[i].handle <= 0 && g_slots[i].alt_handle > 0) {
-                g_slots[i].handle = g_slots[i].alt_handle;
-                g_slots[i].alt_handle = -1;
-            }
-            PadData d;
-            uint64_t pad_time = 0;
-#ifdef __PROSPERO__
-            pad_time = sceKernelGetProcessTime();
-            if (pad_time > 1000) pad_time -= 1000;
-#else
-            pad_time = (uint64_t)now * 1000ULL;
-#endif
-            pad_data_from_state(&d, &g_slots[i].pad_state, pad_time);
-
-            int32_t handle = g_slots[i].handle;
-            int32_t alt_handle = g_slots[i].alt_handle;
-            g_slots[i].packets_injected++;
-            pthread_mutex_unlock(&g_vpad_mutex);
-
-#ifdef __PROSPERO__
-            int r = scePadVirtualDeviceInsertData(handle, &d);
-            if (r != 0 && alt_handle > 0) {
-                int r2 = scePadVirtualDeviceInsertData(alt_handle, &d);
-                if (r2 == 0) {
-                    /* alt_handle accepted! Switch handles dynamically */
-                    pthread_mutex_lock(&g_vpad_mutex);
-                    g_slots[i].handle = alt_handle;
-                    g_slots[i].alt_handle = handle;
-                    g_slots[i].consecutive_insert_errors = 0;
-                    pthread_mutex_unlock(&g_vpad_mutex);
-                    log_line("vpad: slot %d switched to alt_handle %d (primary %d failed 0x%08x)",
-                             i, alt_handle, handle, (unsigned)r);
-                    r = 0;
-                }
-            }
-
-            pthread_mutex_lock(&g_vpad_mutex);
-            if (r == 0) {
-                g_slots[i].consecutive_insert_errors = 0;
-            } else {
-                g_slots[i].consecutive_insert_errors++;
-                static long s_last_insert_err[MAX_SLOTS] = {0};
-                if (now - s_last_insert_err[i] > 3000) {
-                    s_last_insert_err[i] = now;
-                    log_line("vpad: slot %d InsertData(h=%d) error 0x%08x (fails: %d)",
-                             i, handle, (unsigned)r, g_slots[i].consecutive_insert_errors);
-                }
-                /* If handle fails repeatedly for > 250 consecutive ticks (~1000ms), handle is dead */
-                if (g_slots[i].consecutive_insert_errors >= 250) {
-                    log_line("vpad: slot %d persistent InsertData error (0x%08x) — recycling virtual device",
-                             i + 1, (unsigned)r);
-                    vpad_recycle_slot_locked(i);
-                }
-            }
-            pthread_mutex_unlock(&g_vpad_mutex);
-#else
-            (void)handle; (void)alt_handle;
-#endif
-        } else {
-            pthread_mutex_unlock(&g_vpad_mutex);
-        }
-    }
+    for (int i = 0; i < MAX_SLOTS; i++) inject_slot(i, now);
 }
 
 void vpad_remove(int slot)
@@ -913,11 +971,16 @@ void vpad_update(int slot, const pad_state_t *st)
     g_slots[slot].battery_level = st->battery_level;
     g_slots[slot].battery_charging = st->battery_charging;
     g_slots[slot].battery_known = st->battery_known;
-    g_slots[slot].last_update_time = now_ms();
+    long now = now_ms();
+    g_slots[slot].last_update_time = now;
 
-    /* Latch state; vpad_poll handles continuous 250Hz injection */
+    /* Latch the state and send it straight away. vpad_poll's 250 Hz loop still holds
+     * the pad alive, but waiting for its next tick would add up to 4 ms to every
+     * press on top of the reader's own pacing. */
     g_slots[slot].pad_state = *st;
     pthread_mutex_unlock(&g_vpad_mutex);
+
+    inject_slot(slot, now);
 }
 
 void vpad_press_ps_button(int slot)
