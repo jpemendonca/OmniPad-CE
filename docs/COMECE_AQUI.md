@@ -22,6 +22,8 @@ Depois de iniciar, confira o aviso no canto da tela: **"OmniPad ... ativo"**. El
 
 ## 3. Conecte o controle
 
+O OmniPad informa automaticamente ao jogo o estado dos gatilhos virtuais de todos os controles compatíveis por USB, receptor de 2,4 GHz ou Bluetooth. Os gatilhos analógicos mantêm todo o curso. Os digitais só registram duas posições, solto ou totalmente pressionado. O recurso não cria resistência física. No Astro Bot, o impulso no mapa e as luvas de sapo funcionaram com os [três controles testados](COMPATIBILITY.md#virtual-trigger-feedback-in-astro-bot) no PS5 com firmware 13.60.
+
 - **Com fio ou dongle 2.4G:** plugue numa porta USB do PS5. Aparece o aviso "OmniPad: <controle> conectado".
 - **Bluetooth (DualShock 4 ou Xbox Series):**
   1. Plugue um adaptador Bluetooth USB no PS5. Foram testados o TP-Link UB500 e um genérico "CSR 4.0" comum. Aparece o aviso "adaptador Bluetooth pronto".

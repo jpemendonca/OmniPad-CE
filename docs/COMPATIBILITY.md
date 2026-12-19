@@ -103,7 +103,7 @@ Any USB device with a Bluetooth HCI interface (class `E0/01/01`) is used, except
 | **Xbox Series X\|S** (Bluetooth LE, `045e:0b13`) | 🟢 **Verified on PS5 Hardware**: pairing, play, and reconnecting when switched on. Pairing on a TP-Link UB500 confirmed by the community (issue 10). Its battery is not read yet |
 | Nintendo Joy-Con (`057e:2006`, `057e:2007`), always the two together | 🟢 **Verified on PS5 Hardware**: on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community (issue 7). Third-party Joy-Con copies are not supported yet |
 | PowerA licensed Switch pad (Bluetooth name "Lic2 Pro Controller", id `0000:0000`) | 🟡 Read as a Switch Pro from its name, not yet confirmed on a console (issue 27) |
-| Switch Pro, 8BitDo, generic Bluetooth HID | 🟡 Profiles come from AnyPad, not tested through the adapter |
+| Switch Pro, 8BitDo, generic Bluetooth HID | 🟡 Only the [generic HID controller `1949:0402`](#virtual-trigger-feedback-in-astro-bot) has been tested on PS5 in this group |
 
 ### Using it
 
@@ -145,6 +145,17 @@ When non-DualSense controllers are emulated as virtual DualSense devices, the fo
 | **PS / Home Button** | ✅ Fully Supported | Opens the native profile selector and control center. |
 | **Touchpad Click** | ✅ Fully Supported | Mapped to open maps and in-game menu functions. A pad with no touchpad button can get it from the dashboard, with Map buttons. |
 | **Multi-touch Touchpad Surface** | ❌ Not Supported | Non-Sony controllers lack a capacitive touch surface. |
+| **Virtual trigger feedback** | Enabled by default | Works over USB, 2.4 GHz receivers and Bluetooth. Digital triggers report only released or fully pressed. |
 | **Adaptive Triggers (Motor Force)** | ❌ Not Supported | Non-DualSense controllers do not have internal resistance motors. |
 | **Advanced DualSense Haptics** | ❌ Not Supported | Rumble is not passed to any controller yet. |
 | **Gyroscope / Accelerometer (IMU)** | ❌ Neutral Only | Fixed to identity quaternion. (Roadmap for motion-capable controllers). |
+
+### Virtual trigger feedback in Astro Bot
+
+Tested on PS5 firmware 13.60.
+
+| Controller | Connection | Triggers | Map boost | Twin-Frog Gloves |
+|---|---|---|---|---|
+| Xbox One S (`045e:0b20`) | Bluetooth LE | Analog | ✅ | ✅ |
+| Third-party XInput controller (`045e:028e`) | USB receiver | Analog | ✅ | ✅ |
+| Generic HID controller (`1949:0402`) | Bluetooth LE | Digital | ✅ | ✅ |

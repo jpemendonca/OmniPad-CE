@@ -12,7 +12,7 @@ In scope:
 
 Out of scope:
 - The console's internal Bluetooth radio.
-- DualSense haptics and adaptive triggers on other pads.
+- DualSense haptics and physical trigger resistance on other pads.
 - The touchpad as a surface (it is a single click).
 - The Microsoft Xbox Wireless Adapter.
 
@@ -67,6 +67,17 @@ An update is refused with `busy` while any slot holds a controller (maintainer, 
 HTTPS goes through the console's `libSceHttp` and `libSceSsl` (`https.c`), with no TLS library in the payload. The payload sees no certificate store of the console, so it loads the Mozilla roots in `certs/mozilla-roots.pem`, embedded at build time, as PEM with `sceHttpsLoadCert`. PS5 Download Manager learned on the console: GitHub's answers need a 64 KB header limit, `sceHttpsDisableOption` takes the process down (skipping the check is an SSL callback that accepts), and with the roots loaded `api.github.com` verifies. The library starts on the first check, not at start-up, and logs how much of its pools it used.
 
 What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5. The self-update reaches users only from the first release that contains it.
+
+### Virtual trigger feedback
+
+The default PS5 build enables virtual trigger feedback for every physical controller over USB, a 2.4 GHz receiver or Bluetooth. Each slot uses the same L2/R2 travel as its accepted DualSense frame after button remapping. Digital triggers supply only the two endpoints. Frames without a connection type and LAN debug input are excluded.
+
+After normal input succeeds for a valid virtual device ID, the main loop checks the virtual pad's output at intervals of at least 10 ms through a read-only HID descriptor. It reports changes and refreshes active states every 100 ms. A read or insert error disables feedback for that connection while ordinary input continues. No physical force is sent to the controller.
+
+- The output layout follows the 12-field request described by [ProsperoSunshine](https://github.com/Darkatek7/ProsperoSunshine/blob/main/docs/re/pad-output.md) on 13.00. Its [effect notes](https://github.com/Darkatek7/ProsperoSunshine/blob/main/docs/re/adaptive-triggers.md) identify field 5, the side mask and the L2/R2 blocks. This avoids assuming the argument layout of the GetRemoteSetting wrapper. OmniPad leaves SetTriggerEffectSetting alone.
+- The 12-byte InsertTriggerInternalState declaration follows the [AnyPS5 header](https://github.com/boykopovar/AnyPS5/blob/aed8867533ffb9c056854f5a4625ce81966e1ffc/core/libs/prx/libScePad/include/Pad.hpp). Its implementation is a stub. OmniPad assumes that the two words take the same state codes as the [effect query](https://github.com/boykopovar/AnyPS5/blob/aed8867533ffb9c056854f5a4625ce81966e1ffc/core/libs/prx/libScePad/src/PadState.cpp). Mode and flags stay zero.
+- Ten travel zones select feedback (0x21, states 1/2), weapon (0x25, states 3/4/5), or vibration (0x26, states 6/7). Off, unknown modes and malformed zones yield 0. Digital and analog inputs are preserved.
+- Compare Astro Bot before and after the change with the same system trigger setting. Move and hold R2 on the galaxy map, try the left and right gloves separately, and check the Sky Garden balloon. Look for `trigger:` lines with modes, travel, states or errors. A successful return only confirms that the call completed. Confirm the actions in game. See the [Astro Bot test results](docs/COMPATIBILITY.md#virtual-trigger-feedback-in-astro-bot).
 
 ## Data on the console
 
