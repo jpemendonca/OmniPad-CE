@@ -85,7 +85,7 @@ The PS5 has only one Bluetooth radio, and the DualSense needs it. Sharing it wit
 | TP-Link UB500 (`2357:0604`) | Realtek RTL8761BU | ✅ Tested. OmniPad loads its firmware by itself. |
 | Other RTL8761B / RTL8761BU adapters | Realtek RTL8761B | Should work: same chip and firmware |
 | Generic "CSR 4.0" dongles, Baseus included (`0a12:0001`, CSR8510 clones) | CSR8510 clone | ⚠️ Tested, with limits. One pad works. Searching for a second pad while one is playing can lock the chip up: both drop, and OmniPad resets it or asks you to replug it. |
-| Other adapters that need no firmware (genuine CSR8510, some Broadcom) | various | Should work, not yet tested |
+| Other adapters that need no firmware (genuine CSR8510, some Broadcom) | various | CSR8510 tested with an Xbox One S. |
 | Other Realtek chips (RTL8821C, RTL8822B, …) | Realtek | Not yet: they need their own firmware |
 
 For more than one Bluetooth pad, prefer an RTL8761B adapter. The adapter can stay plugged in all the time. While no Bluetooth controller is connected, OmniPad keeps searching for pads in pairing mode. Once one is connected, it only takes a quick look every 20 seconds. It does not look at all while an Xbox Series controller is connected, nor on CSR8510 clones: use **Pair controller** in the dashboard for a second pad there.

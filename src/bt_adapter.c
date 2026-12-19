@@ -595,6 +595,11 @@ static int op_chip_vendor(void *ctx)
     return ((bt_dev_t *)ctx)->vid;
 }
 
+static int op_chip_product(void *ctx)
+{
+    return ((bt_dev_t *)ctx)->pid;
+}
+
 static const hci_ops k_usb_ops = {
     .cmd = op_cmd,
     .acl_send = op_acl_send,
@@ -604,6 +609,7 @@ static const hci_ops k_usb_ops = {
     .close = op_close,
     .diag = op_diag,
     .chip_vendor = op_chip_vendor,
+    .chip_product = op_chip_product,
 };
 
 /* A DS4 stayed linked and stopped reporting 18 s after a reconnection, with no event and no error
