@@ -1,4 +1,7 @@
 #include "ps5_vpad.h"
+#ifdef __PROSPERO__
+#include "trigger_feedback.h"
+#endif
 #include "remap.h"
 #include "klog_parse.h"
 #include "ps_gate.h"
@@ -756,6 +759,10 @@ void vpad_poll(long now)
 
             int32_t handle = g_slots[i].handle;
             int32_t alt_handle = g_slots[i].alt_handle;
+#ifdef __PROSPERO__
+            int32_t trigger_id = trigger_feedback_target(&g_slots[i].pad_state, g_slots[i].device_id);
+            long connected_at = g_slots[i].connected_time;
+#endif
             g_slots[i].packets_injected++;
             pthread_mutex_unlock(&g_vpad_mutex);
 
@@ -775,6 +782,10 @@ void vpad_poll(long now)
                     r = 0;
                 }
             }
+
+            /* A user handle can differ from the device ID. Never send feedback to a user handle. */
+            if (r == 0 && trigger_id > 0)
+                trigger_feedback_poll(i, trigger_id, connected_at, now, d.l2, d.r2);
 
             pthread_mutex_lock(&g_vpad_mutex);
             if (r == 0) {
@@ -1029,6 +1040,9 @@ void vpad_cleanup_all(void)
     for (int i = 0; i < MAX_SLOTS; i++) {
         vpad_remove(i);
     }
+#ifdef __PROSPERO__
+    trigger_feedback_close();
+#endif
     restore_privileges();
     release_dev_klog();
     g_ready = 0;

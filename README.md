@@ -46,11 +46,13 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Hori Horipad 4 FPS / 4 FPS Plus | USB cable | 🟡 Written from the spec (DS4 protocol), not yet tested on a console |
 | XIM4 (shows up as a Horipad 4 FPS Plus) | USB cable | ✅ Confirmed by the community, FW 12.00 |
 | Nintendo Joy-Con (original), always the two together as one controller | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community |
-| Other Bluetooth pads (Switch Pro, 8BitDo, generic HID) | Bluetooth, through a USB adapter | 🟡 Profiles exist, not yet tested on a console |
+| Other Bluetooth pads (Switch Pro, 8BitDo, generic HID) | Bluetooth, through a USB adapter | 🟡 Only the [generic HID controller `1949:0402`](docs/COMPATIBILITY.md#virtual-trigger-feedback-in-astro-bot) has been tested on PS5 in this group |
 
 The official DualSense stays player 1 on the console's own radio. OmniPad never touches that radio.
 
-Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
+Not supported: physical trigger resistance and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
+
+OmniPad automatically reports virtual trigger states for all supported controllers over USB, 2.4 GHz receivers and Bluetooth. Analog triggers keep their range. Digital triggers report released or fully pressed. In Astro Bot, map boost and the Twin-Frog Gloves worked with [all three controllers tested](docs/COMPATIBILITY.md#virtual-trigger-feedback-in-astro-bot) on PS5 firmware 13.60.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
