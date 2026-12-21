@@ -51,6 +51,8 @@ No painel você testa os botões do controle, vê se a conexão está boa, parei
 
 Ninguém precisa fazer isso: o controle já funciona como está. Se o seu não tem botão de touchpad, ou você quer trocar algum botão, aperte **Mapear botões** ao lado do desenho do controle no painel. Clique no botão do desenho e, em até 10 segundos, aperte no controle o que vai virar ele. Apertar dois juntos cria um atalho, como L3 + R3 para o touchpad. Vale para aquele modelo de controle e fica salvo. **Restaurar tudo ao padrão** desfaz tudo. Se um botão gasto aperta sozinho, **Desligar um botão**, embaixo do desenho, faz ele parar de chegar ao console: aperte esse botão no controle ou, se ele estiver preso, clique nele no desenho.
 
+Se um analógico tem drift (mexe sozinho), aperte **Zona morta** ao lado de **Mapear botões** e arraste a barra embaixo daquele analógico. O anel desenhado no círculo é a zona. O ponto é o analógico, e fica cinza enquanto está dentro do anel, onde o jogo o vê parado no centro. Fora do anel ele ainda vai até o fim. Fica salvo para aquele modelo de controle, e **Desligar as duas** apaga.
+
 ## Não funcionou?
 
 | O que acontece | O que fazer |
