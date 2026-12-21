@@ -390,6 +390,35 @@
     .sw-hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
     .sw-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
     .sw-foot .done { background: var(--accent); border-color: var(--accent); color: #fff; }
+    /* Active state for toolbar buttons & summary strip */
+    .map-bar button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+    .map-bar button.active::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); margin-right: 7px; vertical-align: 1px; }
+    .dz-tag { display: none; margin-top: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); width: fit-content; }
+    .dz-tag.show { display: inline-block; }
+    .active-rules { display: none; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+    .active-rules.show { display: flex; }
+    .ar-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); cursor: pointer; }
+    .ar-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+    .ar-chip:hover { border-color: var(--accent); filter: brightness(1.06); }
+    /* Dead zone modal */
+    .dz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+    .dzm-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 12px; border-radius: 14px; background: var(--panel-2); border: 1.5px solid var(--line-strong); transition: border-color 150ms ease, box-shadow 150ms ease; }
+    .dzm-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .dzm-card svg { width: 128px; height: 128px; display: block; }
+    .dzm-card .ring { fill: var(--pad-well); stroke: var(--line-strong); stroke-width: 1.5; }
+    .dzm-card .dz { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 2; }
+    .dzm-card .cross { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+    .dzm-card .dot { fill: var(--accent); stroke: #fff; stroke-width: 1.5; }
+    .dzm-card .dot.rest { fill: var(--ok); }
+    .dzm-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .dzm-head b { font-size: 13px; }
+    .dzm-val { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line-strong); color: var(--muted); }
+    .dzm-card.on .dzm-val { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+    .dzm-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 20%, var(--line-strong)); outline: none; cursor: pointer; }
+    .dzm-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; }
+    .dzm-slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); cursor: pointer; }
+    .dzm-raw { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    @media (max-width: 480px) { .dz-grid { grid-template-columns: 1fr; } }
     html.tv .sw { max-width: 580px; }
     @media (prefers-reduced-motion: reduce) { .sw-back.show, .sw, .sw-pick.wait { animation: none; } }
     html.tv .sup { max-width: 760px; }
@@ -541,21 +570,21 @@
             <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><circle class="dz" id="dz-l" cx="42" cy="42" r="0"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-l" cx="42" cy="42" r="5"/></svg>
             <div class="stickinfo">
               <div class="kv"><span id="lblLS"></span><br>X <b id="v-lx">128</b> Y <b id="v-ly">128</b></div>
-              <label class="dzctl" id="dzBoxL"><span class="dzlbl" id="lblDzL"></span><output id="vDzL"></output><input type="range" id="dzL" min="0" max="90" step="1" value="0"></label>
+              <span class="dz-tag" id="dzTagL"></span>
             </div>
           </div>
           <div class="stickbox">
             <svg viewBox="0 0 84 84" aria-hidden="true"><circle class="ring" cx="42" cy="42" r="38"/><circle class="dz" id="dz-r" cx="42" cy="42" r="0"/><path class="cross" d="M42,6 V78 M6,42 H78"/><circle class="dot" id="m-r" cx="42" cy="42" r="5"/></svg>
             <div class="stickinfo">
               <div class="kv"><span id="lblRS"></span><br>X <b id="v-rx">128</b> Y <b id="v-ry">128</b></div>
-              <label class="dzctl" id="dzBoxR"><span class="dzlbl" id="lblDzR"></span><output id="vDzR"></output><input type="range" id="dzR" min="0" max="90" step="1" value="0"></label>
+              <span class="dz-tag" id="dzTagR"></span>
             </div>
           </div>
           <div class="trig"><span>L2</span><div class="bar"><i id="b-l2"></i></div><b id="v-l2">0</b></div>
           <div class="trig"><span>R2</span><div class="bar"><i id="b-r2"></i></div><b id="v-r2">0</b></div>
         </div>
-        <div class="dz-note" id="dzNote"><span id="dzNoteText"></span> <button type="button" class="ghost" id="btnDzReset"></button></div>
         <div class="chips" id="chips" aria-live="polite"></div>
+        <div class="active-rules" id="activeRules"></div>
         <div class="map-list" id="mapList"></div>
       </section>
 
@@ -675,6 +704,46 @@
         <div class="sw-foot">
           <button type="button" class="danger ghost" id="btnSwOff"></button>
           <button type="button" class="done" id="btnSwClose"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sw-back" id="dzBack">
+      <div class="sw" role="dialog" aria-modal="true" aria-labelledby="dzTitle">
+        <div class="sw-head">
+          <div>
+            <h2 id="dzTitle"></h2>
+            <p id="dzSub"></p>
+          </div>
+          <button type="button" class="ghost sw-x" id="btnDzX" aria-label="Close">×</button>
+        </div>
+        <div class="dz-grid">
+          <div class="dzm-card" id="dzCardL">
+            <div class="dzm-head"><b id="lblDzL"></b><span class="dzm-val" id="vDzL"></span></div>
+            <svg viewBox="0 0 128 128" aria-hidden="true">
+              <circle class="ring" cx="64" cy="64" r="56"/>
+              <circle class="dz" id="dzmRingL" cx="64" cy="64" r="0"/>
+              <path class="cross" d="M64,10 V118 M10,64 H118"/>
+              <circle class="dot" id="dzmDotL" cx="64" cy="64" r="6"/>
+            </svg>
+            <input type="range" class="dzm-slider" id="dzL" min="0" max="90" step="1" value="0">
+            <div class="dzm-raw" id="dzmRawL">X 128 Y 128</div>
+          </div>
+          <div class="dzm-card" id="dzCardR">
+            <div class="dzm-head"><b id="lblDzR"></b><span class="dzm-val" id="vDzR"></span></div>
+            <svg viewBox="0 0 128 128" aria-hidden="true">
+              <circle class="ring" cx="64" cy="64" r="56"/>
+              <circle class="dz" id="dzmRingR" cx="64" cy="64" r="0"/>
+              <path class="cross" d="M64,10 V118 M10,64 H118"/>
+              <circle class="dot" id="dzmDotR" cx="64" cy="64" r="6"/>
+            </svg>
+            <input type="range" class="dzm-slider" id="dzR" min="0" max="90" step="1" value="0">
+            <div class="dzm-raw" id="dzmRawR">X 128 Y 128</div>
+          </div>
+        </div>
+        <div class="sw-foot">
+          <button type="button" class="danger ghost" id="btnDzReset"></button>
+          <button type="button" class="done" id="btnDzClose"></button>
         </div>
       </div>
     </div>
@@ -1371,8 +1440,10 @@
       T.steps.forEach(t => { const li = document.createElement('li'); li.textContent = t; $('startSteps').appendChild(li); });
       if (last) { renderBt(last.bt); renderStatus(last); renderUpdate(); }
       $('lblLS').textContent = T.ls; $('lblRS').textContent = T.rs;
-      $('lblDzL').textContent = T.dz; $('lblDzR').textContent = T.dz; $('dzNoteText').textContent = T.dzNote; $('btnDzReset').textContent = T.dzReset;
+      $('dzTitle').textContent = T.dz; $('dzSub').textContent = T.dzNote;
+      $('lblDzL').textContent = T.ls; $('lblDzR').textContent = T.rs; $('btnDzReset').textContent = T.dzReset;
       const S = T.swTitle ? T : I18N.en;
+      $('btnDzClose').textContent = S.swDone;
       $('swTitle').textContent = S.swTitle; $('swSub').textContent = S.swSub;
       $('swEnTitle').textContent = S.swEn; $('swEnSub').textContent = S.swEnSub;
       $('swLblBtn').textContent = S.swBtn; $('swLblAxis').textContent = S.swAxis;
@@ -1516,7 +1587,7 @@
     function renderRemap(s) {
       const known = s && s.status !== ST_FREE && (s.vid || s.pid);
       if (mapOn && (!known || `${selected}|${remapKey(s)}` !== mapKey)) stopMapping();
-      if (dzOn && (!known || `${selected}|${remapKey(s)}` !== dzKey)) dzOn = false;
+      if (dzOn && (!known || `${selected}|${remapKey(s)}` !== dzKey)) closeDzModal();
       const rules = known ? buttonRules(s) : [];
       const zones = known ? deadzonesOf(s).filter(Boolean).length : 0;
       const sw = known ? swipeOf(s) : { btn: '', axis: 'dpad' };
@@ -1528,8 +1599,12 @@
       remapShown = shown;
       $('mapBar').style.display = known ? '' : 'none';
       $('btnMap').textContent = mapWait ? T.mapCancel : mapOn ? T.mapDone : rules.length ? `${T.map} (${rules.length})` : T.map;
-      $('btnDz').textContent = dzOn ? T.mapDone : zones ? `${T.dz} (${zones})` : T.dz;
+      $('btnMap').classList.toggle('active', rules.length > 0);
+      $('btnDz').textContent = zones ? `${T.dz} (${zones})` : T.dz;
+      $('btnDz').classList.toggle('active', zones > 0);
       $('btnSwipe').textContent = sw.btn ? `${swLbl} · ${remapLabel(sw.btn)}` : swLbl;
+      $('btnSwipe').classList.toggle('active', !!sw.btn);
+      renderActiveRules(s, zones, sw);
       $('padWrap').classList.toggle('mapping', mapOn);
       const targets = rules.map(r => r.split('=')[1]);
       Object.keys(MAP_HITS).forEach(name => {
@@ -1586,13 +1661,49 @@
       refreshRemap();
     }
 
-    /* The dead zone panel: rings, sliders and the raw stick only show while it is open */
-    function toggleDeadzones() {
-      if (!dzOn && !last) return;
-      if (!dzOn) { stopMapping(); dzKey = `${selected}|${remapKey(last.slots[selected])}`; }
-      dzOn = !dzOn;
+    /* Dead zone modal */
+    function openDzModal() {
+      const s = last && last.slots[selected];
+      if (!s || s.status === ST_FREE || !(s.vid || s.pid)) return;
+      if (mapOn) stopMapping();
+      dzOn = true;
+      dzKey = `${selected}|${remapKey(s)}`;
       dzDrag = [null, null];
-      refreshRemap();
+      $('dzBack').classList.add('show');
+      renderDeadzones(s);
+    }
+
+    function closeDzModal() {
+      dzOn = false;
+      dzDrag = [null, null];
+      $('dzBack').classList.remove('show');
+      if (last) renderDeadzones(last.slots[selected]);
+    }
+
+    function toggleDeadzones() {
+      if (dzOn) closeDzModal(); else openDzModal();
+    }
+
+    function renderActiveRules(s, zones, sw) {
+      const box = $('activeRules');
+      if (!box) return;
+      box.innerHTML = '';
+      const known = s && s.status !== ST_FREE && (s.vid || s.pid);
+      if (!known) { box.classList.remove('show'); return; }
+      const dz = deadzonesOf(s), S = swText();
+      const addChip = (label, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'ar-chip'; b.textContent = label;
+        b.addEventListener('click', onClick);
+        box.appendChild(b);
+      };
+      if (dz[0] > 0) addChip(`${T.ls} · ${T.dz}: ${dz[0]}%`, openDzModal);
+      if (dz[1] > 0) addChip(`${T.rs} · ${T.dz}: ${dz[1]}%`, openDzModal);
+      if (sw && sw.btn) {
+        const axisLbl = sw.axis === 'left' ? S.swLeft : sw.axis === 'right' ? S.swRight : S.swDpad;
+        addChip(`${S.sw}: ${remapLabel(sw.btn)} + ${axisLbl}`, openSwipeModal);
+      }
+      box.classList.toggle('show', box.children.length > 0);
     }
 
     function stopMapping() { mapCancel(); mapOn = false; setMapHover(''); mapSay(''); }
@@ -1829,22 +1940,41 @@
       renderSwipeModal(last ? last.slots[selected] : s);
     }
 
-    /* Shows each stick's dead zone as a ring around its centre. Returns the percents shown. */
+    /* Keeps saved dead zone rings and value tags visible on the main card, and drives the modal. */
     function renderDeadzones(s) {
       const known = s && s.status !== ST_FREE && (s.vid || s.pid);
-      const open = known && dzOn;
+      if (dzOn && (!known || `${selected}|${remapKey(s)}` !== dzKey)) closeDzModal();
       const saved = known ? deadzonesOf(s) : [0, 0];
-      $('dzNote').style.display = open ? '' : 'none';
-      return DZ_SIDES.map((side, i) => {
-        const input = $(`dz${side}`), box = $(`dzBox${side}`);
+      const live = known && s.input_age_ms >= 0;
+      const off = (v) => (v - 128) / 128;
+      const modalOpen = known && dzOn && $('dzBack').classList.contains('show');
+      const pcts = DZ_SIDES.map((side, i) => {
+        const input = $(`dz${side}`), card = $(`dzCard${side}`), tag = $(`dzTag${side}`);
         const pct = dzDrag[i] !== null ? dzDrag[i] : saved[i];
-        box.style.display = open ? '' : 'none';
         if (dzDrag[i] === null && Number(input.value) !== pct) input.value = pct;
         setText($(`vDz${side}`), pct ? `${pct}%` : T.dzOff);
-        box.classList.toggle('on', pct > 0);
-        $(`dz-${side.toLowerCase()}`).setAttribute('r', open ? DZ_TRAVEL * pct / 100 : 0);
-        return open ? pct : 0;
+        card.classList.toggle('on', pct > 0);
+        // Main card ring & saved tag STAY visible even after closing the modal!
+        $(`dz-${side.toLowerCase()}`).setAttribute('r', pct > 0 ? DZ_TRAVEL * pct / 100 : 0);
+        if (tag) {
+          tag.classList.toggle('show', pct > 0);
+          setText(tag, pct > 0 ? `${T.dz}: ${pct}%` : '');
+        }
+        // Modal big SVG preview
+        if (modalOpen) {
+          $(`dzmRing${side}`).setAttribute('r', 56 * pct / 100);
+          const rx = i === 0 ? (live && s.raw_lx != null ? s.raw_lx : s.lx) : (live && s.raw_rx != null ? s.raw_rx : s.rx);
+          const ry = i === 0 ? (live && s.raw_ly != null ? s.raw_ly : s.ly) : (live && s.raw_ry != null ? s.raw_ry : s.ry);
+          const dot = $(`dzmDot${side}`);
+          dot.setAttribute('cx', 64 + off(rx) * 52);
+          dot.setAttribute('cy', 64 + off(ry) * 52);
+          dot.classList.toggle('rest', pct > 0 && Math.hypot(rx - 128, ry - 128) / 127 <= pct / 100);
+          setText($(`dzmRaw${side}`), `X ${rx} Y ${ry}`);
+        }
+        return pct;
       });
+      $('btnDzReset').disabled = !saved[0] && !saved[1];
+      return pcts;
     }
 
     async function saveDeadzone(i) {
@@ -1946,7 +2076,7 @@
       moveStick('s-l', STICK_L, lx, ly); moveStick('s-r', STICK_R, rx, ry);
       const off = (v) => ((v - 128) / 128);
       // the dot is the stick itself, before its dead zone; the numbers are what the game gets
-      const raw = (v, out) => (live && dzOn && v != null ? v : out);
+      const raw = (v, out) => (live && v != null ? v : out);
       const rawL = [raw(s.raw_lx, lx), raw(s.raw_ly, ly)], rawR = [raw(s.raw_rx, rx), raw(s.raw_ry, ry)];
       const dz = renderDeadzones(s);
       watchSwipeInput(s);
@@ -2583,6 +2713,9 @@
         const s = last && last.slots[selected];
         if (s && s.status !== ST_FREE) { await saveRemap(s, buttonRules(s), '', [0, 0]); renderDeadzones(last.slots[selected]); }
       });
+      $('btnDzX').addEventListener('click', closeDzModal);
+      $('btnDzClose').addEventListener('click', closeDzModal);
+      $('dzBack').addEventListener('click', e => { if (e.target === $('dzBack')) closeDzModal(); });
       DZ_SIDES.forEach((side, i) => {
         const input = $(`dz${side}`);
         input.addEventListener('input', () => { dzDrag[i] = Number(input.value); if (last) renderDeadzones(last.slots[selected]); });
@@ -2600,6 +2733,7 @@
       });
       pad.addEventListener('pointerleave', () => setMapHover(''));
       document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && $('dzBack').classList.contains('show')) { closeDzModal(); return; }
         if (e.key === 'Escape' && $('swBack').classList.contains('show')) { closeSwipeModal(); return; }
         if (e.key === 'Escape' && $('supBack').classList.contains('show')) { hideSupport(); return; }
         if (e.key === 'Escape' && mapWait) { mapCancel(); mapSay(''); refreshRemap(); }
