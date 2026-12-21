@@ -270,18 +270,20 @@
     .diag textarea { width: 100%; height: 160px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--log-text); background: var(--log-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; }
     .diag textarea#reportMsg { height: 90px; margin-top: 6px; font-family: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); }
 
-    /* The update balloon: at the top, and it stays in view while the page scrolls, until it is used or closed */
-    .upd-toast { position: sticky; top: 10px; z-index: 40; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin: 0 auto 14px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--panel); color: var(--accent-text); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-size: 14px; font-weight: 600; }
+    /* Update and support balloons: sticky at the top, never shown at the same time */
+    .upd-toast { position: sticky; top: 12px; z-index: 40; display: flex; align-items: center; gap: 14px; width: fit-content; max-width: calc(100% - 8px); margin: 0 auto 16px; padding: 12px 12px 12px 22px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--text); border: 1.5px solid var(--accent); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.36), 0 0 0 3px var(--accent-soft); font-size: 15.5px; font-weight: 700; }
     .upd-toast[hidden] { display: none; }
-    .upd-toast.bad { color: var(--bad); border-color: var(--bad); border-radius: 14px; }
-    .upd-toast.love { color: var(--text); border-color: color-mix(in srgb, var(--love) 50%, transparent); background: color-mix(in srgb, var(--love) 10%, var(--panel)); }
+    #updBar:not([hidden]) ~ #supBar { display: none !important; }
+    .upd-toast.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--panel)); border-color: var(--bad); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.36), 0 0 0 3px var(--bad-soft); }
+    .upd-toast.love { color: var(--text); border-color: var(--love); background: color-mix(in srgb, var(--love) 18%, var(--panel)); box-shadow: 0 14px 38px rgba(0, 0, 0, 0.36), 0 0 0 3px color-mix(in srgb, var(--love) 18%, transparent); }
+    .upd-toast p { min-width: 0; line-height: 1.35; }
+    .upd-toast .upd-go { flex: none; min-height: 40px; padding: 8px 20px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; font-size: 14px; font-weight: 700; }
     .upd-toast.love .upd-go { background: var(--love); border-color: var(--love); color: #fff; }
-    .upd-toast p { min-width: 0; }
-    .upd-toast .upd-go { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; }
-    .upd-toast .upd-x { flex: none; min-height: 34px; padding: 4px 10px; border: 0; background: none; color: inherit; font-size: 18px; opacity: 0.75; }
+    .upd-toast .upd-x { flex: none; min-height: 38px; padding: 4px 12px; border: 0; background: none; color: inherit; font-size: 20px; opacity: 0.75; }
+    .upd-toast .upd-x:hover { opacity: 1; }
     .upd-toast button[hidden] { display: none; }
-    html.tv .upd-toast { font-size: 18px; padding: 8px 8px 8px 20px; }
-    html.tv .upd-toast .upd-go, html.tv .upd-toast .upd-x { min-height: 48px; font-size: 18px; }
+    html.tv .upd-toast { font-size: 20px; padding: 14px 14px 14px 26px; gap: 18px; }
+    html.tv .upd-toast .upd-go, html.tv .upd-toast .upd-x { min-height: 52px; font-size: 19px; padding: 10px 24px; }
 
     /* First steps, while no controller is connected */
     .start { margin-bottom: 16px; }
@@ -2282,6 +2284,7 @@
       const shown = !!(last && last.support === true) && !supDismissed && $('updBar').hidden && !busyModal;
       bar.hidden = !shown;
       if (!shown) return;
+      $('updBar').hidden = true;
       setText($('supBarText'), `♥ ${T.supportT}`);
       setText($('supBarGo'), T.supportBtn);
       $('supBarX').setAttribute('aria-label', T.updClose); $('supBarX').title = T.updClose;
