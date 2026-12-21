@@ -183,15 +183,24 @@ static int parse_gamesir_g7_pro(const uint8_t *data, size_t len, pad_state_t *st
     return 1;
 }
 
+/* Switch Pro / NSO USB: only full input (0x30) and subcommand replies (0x21) carry input. The
+ * handshake reply (0x81) fell through to the generic layout, pressing buttons and pushing the sticks
+ * to 0, which poisoned the stick calibration right at connect (report MF8S, issue 29). */
+static int parse_switch_pro_usb(const uint8_t *data, size_t len, pad_state_t *st)
+{
+    if (len > 0 && data[0] != 0x30 && data[0] != 0x21) return PAD_PARSE_STATUS;
+    return usb_parse_input_report(CTRL_NINTENDO_SWITCH_PRO, data, len, st);
+}
+
 /* Recognised by VID/PID. Exact entries must come before the vendor-wide (pid 0) entry of
  * the same vendor: the first match wins. */
 static const pad_driver_t k_drivers[] = {
     /* Nintendo. A genuine Switch Pro on the cable reached only 26..213 on its left stick and rested
      * at 117 (report NGCX, issue 29): its sticks are calibrated from its own reports. */
-    { 0x057e, 0x2009, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
-    { 0x057e, 0x2017, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
-    { 0x057e, 0x2019, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
-    { 0x057e, 0x201a, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, NULL, NULL },
+    { 0x057e, 0x2009, "Nintendo Switch Pro (USB)",      CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, parse_switch_pro_usb, NULL },
+    { 0x057e, 0x2017, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, parse_switch_pro_usb, NULL },
+    { 0x057e, 0x2019, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, parse_switch_pro_usb, NULL },
+    { 0x057e, 0x201a, "Nintendo NSO Controller (USB)",  CTRL_NINTENDO_SWITCH_PRO, WIRED, 0, PADDRV_SLOW_START | PADDRV_STICK_CAL, parse_switch_pro_usb, NULL },
 
     /* Sony */
     { 0x054c, 0x05c4, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4, WIRED, 0, 0, NULL,

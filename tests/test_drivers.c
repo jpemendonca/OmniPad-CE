@@ -795,6 +795,30 @@ static void test_pad_stick_cal_movedWhileConnecting_keepsTheMiddle(void)
     CHECK(st.lx == 128, "a stick that moved is not taken as its rest, got %d", st.lx);
 }
 
+static void test_switchPro_handshakeReply_isStatus(void)
+{
+    /* arrange: the 0x81 handshake reply from report MF8S fell through to the generic layout
+     * and poisoned stick calibration with LY=0 right after connect (issue 29) */
+    pad_state_t st;
+    uint8_t buf[64];
+    const pad_driver_t *drv = pad_driver_lookup(0x057e, 0x2009);
+    size_t hs_len = parse_hex("81 01 00 03 b3 9b 4a ca f9 74 00 00 00 00 00 00 00 00 00 00", buf, sizeof(buf));
+
+    /* act */
+    pad_state_neutral(&st);
+    int hs = pad_driver_parse(drv, buf, hs_len, &st);
+
+    size_t in_len = parse_hex("30 56 91 00 80 00 8e 47 7f df 67 74 07 00", buf, sizeof(buf));
+    pad_state_neutral(&st);
+    int input = pad_driver_parse(drv, buf, in_len, &st);
+
+    /* assert */
+    CHECK(hs == PAD_PARSE_STATUS, "0x81 handshake reply must be ignored as status, got %d", hs);
+    CHECK(input == 1 && st.buttons == 0 && st.lx == 120 && st.ly == 128 && st.rx == 125 && st.ry == 139,
+          "0x30 input still decoded, got p=%d b=0x%08x %d,%d %d,%d",
+          input, st.buttons, st.lx, st.ly, st.rx, st.ry);
+}
+
 int main(void)
 {
     test_driver_table();
@@ -831,6 +855,7 @@ int main(void)
     test_pad_stick_cal_ngcxEdges_reachFullScale();
     test_pad_stick_cal_fullRangePad_keepsItsScaleAfterOnePush();
     test_pad_stick_cal_movedWhileConnecting_keepsTheMiddle();
+    test_switchPro_handshakeReply_isStatus();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 
