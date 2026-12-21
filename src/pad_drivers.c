@@ -167,16 +167,24 @@ static int parse_gamesir_hid(const uint8_t *data, size_t len, pad_state_t *st)
     return 1;
 }
 
-/* GameSir G7 Pro in its HID mode (3537:1022), from its report descriptor (report 44NU, issue 25): the
- * same nine bytes with no report id. A 20-byte report is XInput, in case a mode uses it on this ID. */
+/* GameSir G7 Pro in its HID mode (3537:1022): some reports carry the descriptor's report id 0x01
+ * (10 bytes: reports 3MFP and HHKQ), others are the same nine bytes with no report id (report 44NU).
+ * A 20-byte report is XInput, in case a mode uses it on this ID. */
 #define XINPUT_REPORT 20
 
 static int parse_gamesir_g7_pro(const uint8_t *data, size_t len, pad_state_t *st)
 {
     if (len >= XINPUT_REPORT) return usb_parse_input_report(CTRL_XBOX_XINPUT, data, len, st);
-    if (len < GAMESIR_HID_INPUT) return 0;
-    read_gamesir_hid(data, st);
-    return 1;
+    if (len == 1 + GAMESIR_HID_INPUT) {
+        if (data[0] != 0x01) return PAD_PARSE_STATUS;
+        read_gamesir_hid(data + 1, st);
+        return 1;
+    }
+    if (len == GAMESIR_HID_INPUT) {
+        read_gamesir_hid(data, st);
+        return 1;
+    }
+    return 0;
 }
 
 /* Recognised by VID/PID. Exact entries must come before the vendor-wide (pid 0) entry of

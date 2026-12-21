@@ -689,6 +689,37 @@ static void test_g7pro_xinputReport_stillDecoded(void)
     CHECK(parsed == 1 && st.buttons == PAD_BTN_CROSS && st.lx == 128, "XInput on this ID, got 0x%08x LX=%d", st.buttons, st.lx);
 }
 
+static void test_g7pro_reportId01_isSkipped(void)
+{
+    /* arrange: 10-byte reports with report id 0x01 (reports 3MFP and HHKQ) */
+    pad_state_t st;
+
+    /* act */
+    int rest = parse_g7pro("01 00 00 0f 80 80 80 80 00 00", &st);
+    uint32_t rest_btn = st.buttons;
+    pad_state_t rest_st = st;
+
+    int b_ok = parse_g7pro("01 02 00 0f 80 80 80 80 00 00", &st);
+    uint32_t b_btn = st.buttons;
+
+    int stick_ok = parse_g7pro("01 00 00 0f e8 c9 80 80 00 00", &st);
+    pad_state_t stick_st = st;
+
+    int other = parse_g7pro("02 00 00 0f 80 80 80 80 00 00", &st);
+
+    /* assert */
+    CHECK(rest == 1 && rest_btn == 0 && rest_st.lx == 128 && rest_st.ly == 128 && rest_st.rx == 128 && rest_st.ry == 128 &&
+          rest_st.l2 == 0 && rest_st.r2 == 0,
+          "10-byte rest presses nothing, got p=%d b=0x%08x %d,%d %d,%d %d,%d",
+          rest, rest_btn, rest_st.lx, rest_st.ly, rest_st.rx, rest_st.ry, rest_st.l2, rest_st.r2);
+    CHECK(b_ok == 1 && b_btn == PAD_BTN_CIRCLE, "10-byte B maps to Circle, got p=%d b=0x%08x", b_ok, b_btn);
+    CHECK(stick_ok == 1 && stick_st.buttons == 0 && stick_st.lx == 0xe8 && stick_st.ly == 0xc9 &&
+          stick_st.rx == 128 && stick_st.ry == 128 && stick_st.l2 == 0 && stick_st.r2 == 0,
+          "10-byte left stick is not shifted, got p=%d b=0x%08x %d,%d %d,%d %d,%d",
+          stick_ok, stick_st.buttons, stick_st.lx, stick_st.ly, stick_st.rx, stick_st.ry, stick_st.l2, stick_st.r2);
+    CHECK(other == PAD_PARSE_STATUS, "non-0x01 10-byte report is status, got %d", other);
+}
+
 static void test_dragonrise_severalReports_readsTheLast(void)
 {
     /* arrange: the PS5 handed over 64 bytes, eight reports in a row */
@@ -733,6 +764,7 @@ int main(void)
     test_g7pro_atRest_pressesNothing();
     test_g7pro_buttonsSticksAndTriggers_areRead();
     test_g7pro_xinputReport_stillDecoded();
+    test_g7pro_reportId01_isSkipped();
     replay("DualShock 4", pad_driver_lookup(0x054c, 0x05c4), k_ds4, sizeof(k_ds4) / sizeof(k_ds4[0]));
     replay("8BitDo Ultimate 2C", pad_driver_for_xinput_class(0x2dc8, 0x3106), k_8bitdo, sizeof(k_8bitdo) / sizeof(k_8bitdo[0]));
 
