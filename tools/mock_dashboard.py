@@ -169,6 +169,7 @@ class Handler(BaseHTTPRequestHandler):
                 left, right = deadzones(slot["vid"], slot["pid"])
                 slot["lx"], slot["ly"] = apply_deadzone(slot["lx"], slot["ly"], left)
                 slot["rx"], slot["ry"] = apply_deadzone(slot["rx"], slot["ry"], right)
+                slot["swipe_dir"] = 0
             self._send(200, json.dumps(state), "application/json")
         elif url.path == "/api/status":
             self._send(200, json.dumps({"version": "1.0.4-mock", "build": 0, "slots": []}), "application/json")
@@ -201,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
             key = (int(q["vid"][0]), int(q["pid"][0]))
             rules = q["rules"][0]
             sources = [r.split("=")[0] for r in rules.split(",") if r]
-            if len(set(sources)) != len(sources) or any("ps" in s.split("+") for s in sources):
+            if len(set(sources)) != len(sources) or any("ps" in s.split("+") for s in sources) or "swipe_btn=ps" in rules.split(","):
                 self._send(400, '{"status":"bad_rules"}', "application/json")
                 return
             if rules:

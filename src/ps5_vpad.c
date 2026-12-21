@@ -65,6 +65,8 @@ typedef struct {
     uint32_t        last_raw_buttons;
     uint8_t         last_raw_sticks[4];
     uint32_t        raw_buttons_seen; /* pressed since vpad_take_raw_seen last read them */
+    remap_swipe_state_t swipe;        /* touchpad swipe gesture runtime state */
+    uint8_t         swipe_dir;        /* last active swipe direction for the dashboard */
     pad_state_t     last_input;     /* Last report from the controller, kept even before the slot is ready */
     long            last_input_time;
     uint32_t        inputs_received;
@@ -755,6 +757,18 @@ void vpad_poll(long now)
             pad_time = (uint64_t)now * 1000ULL;
 #endif
             pad_data_from_state(&d, &g_slots[i].pad_state, pad_time);
+    {
+        uint8_t td = 0, tid = 1;
+        uint16_t tx = 0, ty = 0;
+        int sdir = remap_swipe_frame(&g_slots[i].swipe, now, &d.buttons, &td, &tx, &ty, &tid);
+        g_slots[i].swipe_dir = (uint8_t)sdir;
+        if (td) {
+            d.touch_count = 1;
+            d.touch[0].id = tid;
+            d.touch[0].x = tx;
+            d.touch[0].y = ty;
+        }
+    }
 
             int32_t handle = g_slots[i].handle;
             int32_t alt_handle = g_slots[i].alt_handle;
@@ -870,6 +884,9 @@ void vpad_update(int slot, const pad_state_t *st)
     if (remap_active()) {
         mapped = *st;
         remap_apply(&mapped);
+        pthread_mutex_lock(&g_vpad_mutex);
+        remap_swipe_input(&mapped, &g_slots[slot].swipe, now_ms());
+        pthread_mutex_unlock(&g_vpad_mutex);
         st = &mapped;
     }
 
@@ -969,6 +986,7 @@ void vpad_get_slot_info(int slot, vpad_slot_info_t *out)
     out->last_input = g_slots[slot].last_input;
     out->last_raw_buttons = g_slots[slot].last_raw_buttons;
     memcpy(out->last_raw_sticks, g_slots[slot].last_raw_sticks, sizeof out->last_raw_sticks);
+    out->swipe_dir = g_slots[slot].swipe_dir;
     out->last_input_time = g_slots[slot].last_input_time;
     out->inputs_received = g_slots[slot].inputs_received;
     pthread_mutex_unlock(&g_vpad_mutex);

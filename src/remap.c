@@ -8,9 +8,20 @@
 #include <string.h>
 
 #define MAX_COMBO 3
-#define RULES_TEXT 384   /* room for REMAP_MAX_RULES of the longest rule, plus both dead zones */
+#define RULES_TEXT 448   /* room for REMAP_MAX_RULES of the longest rule, dead zones, and swipe config */
 #define OFF_NAME   "none" /* a rule's target that turns its source off */
 #define DEADZONE_MAX 99
+#define SWIPE_DURATION_MS 180
+#define SWIPE_TAP_MS       60
+#define SWIPE_STICK_ON     76
+#define SWIPE_STICK_OFF    45
+#define TOUCH_MAX_X      1920
+#define TOUCH_CENTER_X    960
+#define TOUCH_CENTER_Y    471
+#define TOUCH_TOP_Y       180
+#define TOUCH_BOTTOM_Y    760
+#define TOUCH_LEFT_X      360
+#define TOUCH_RIGHT_X    1560
 
 typedef struct {
     uint32_t from, to;
@@ -22,9 +33,12 @@ typedef struct {
     int      nrules;
     rule_t   rules[REMAP_MAX_RULES];
     uint8_t  deadzone[2];   /* left and right stick, percent of the travel; 0 = off */
+    uint32_t swipe_btn;     /* trigger button for touchpad swipes; 0 = off */
+    uint8_t  swipe_axis;    /* SWIPE_AXIS_DPAD, SWIPE_AXIS_LEFT, SWIPE_AXIS_RIGHT */
 } pad_rules_t;
 
 static const char *const k_deadzones[2] = { "deadzone_left", "deadzone_right" };
+static const char *const k_swipe_axes[3] = { "dpad", "left", "right" };
 
 static const struct { const char *name; uint32_t bit; } k_buttons[] = {
     { "cross", PAD_BTN_CROSS }, { "circle", PAD_BTN_CIRCLE }, { "square", PAD_BTN_SQUARE },
@@ -107,9 +121,40 @@ static int parse_deadzone(const char *s, size_t n, pad_rules_t *out, unsigned *s
     return 0;
 }
 
+/* Reads "swipe_btn=<button>" or "swipe_axis=<dpad|left|right>". Returns 1 if matched,
+ * 0 if not a swipe key, -1 if invalid or duplicated. PS is refused as swipe_btn. */
+static int parse_swipe(const char *s, size_t n, pad_rules_t *out, unsigned *seen)
+{
+    const char *bk = "swipe_btn=";
+    const char *ak = "swipe_axis=";
+    size_t bl = strlen(bk), al = strlen(ak);
+
+    if (n >= bl && strncmp(s, bk, bl) == 0) {
+        if (*seen & 1u) return -1;
+        uint32_t bit = button_by_name(s + bl, n - bl);
+        if (!bit || bit == PAD_BTN_PS) return -1;
+        out->swipe_btn = bit;
+        *seen |= 1u;
+        return 1;
+    }
+    if (n >= al && strncmp(s, ak, al) == 0) {
+        if (*seen & 2u) return -1;
+        for (uint8_t i = 0; i < 3; i++) {
+            size_t kl = strlen(k_swipe_axes[i]);
+            if (n - al == kl && strncmp(s + al, k_swipe_axes[i], kl) == 0) {
+                out->swipe_axis = i;
+                *seen |= 2u;
+                return 1;
+            }
+        }
+        return -1;
+    }
+    return 0;
+}
+
 static int has_rules(const pad_rules_t *pad)
 {
-    return pad->nrules || pad->deadzone[0] || pad->deadzone[1];
+    return pad->nrules || pad->deadzone[0] || pad->deadzone[1] || pad->swipe_btn;
 }
 
 /* Radial dead zone: inside it the stick rests at the centre, outside it the rest of the travel
@@ -161,15 +206,19 @@ static int parse_rules(const char *text, pad_rules_t *out)
     const char *p = text;
 
     out->nrules = 0;
-    unsigned zones_seen = 0;
+    unsigned zones_seen = 0, swipe_seen = 0;
 
     out->deadzone[0] = out->deadzone[1] = 0;
+    out->swipe_btn = 0;
+    out->swipe_axis = SWIPE_AXIS_DPAD;
     while (*p) {
         const char *comma = strchr(p, ',');
         size_t n = comma ? (size_t)(comma - p) : strlen(p);
         int dz = parse_deadzone(p, n, out, &zones_seen);
         if (dz < 0) return 0;
-        if (!dz) {
+        int sw = dz ? 0 : parse_swipe(p, n, out, &swipe_seen);
+        if (sw < 0) return 0;
+        if (!dz && !sw) {
             rule_t r;
             if (out->nrules == REMAP_MAX_RULES || !parse_rule(p, n, &r)) return 0;
             for (int i = 0; i < out->nrules; i++) if (out->rules[i].from == r.from) return 0;
@@ -179,6 +228,7 @@ static int parse_rules(const char *text, pad_rules_t *out)
         p = comma + 1;
         if (!*p) return 0;
     }
+    if (!out->swipe_btn) out->swipe_axis = SWIPE_AXIS_DPAD;
     return 1;
 }
 
@@ -201,6 +251,11 @@ static void format_rules(const pad_rules_t *pad, char *out, size_t n)
     for (int i = 0; i < 2; i++) {
         if (!pad->deadzone[i]) continue;
         len += (size_t)snprintf(out + len, n - len, "%s%s=%u", len ? "," : "", k_deadzones[i], pad->deadzone[i]);
+    }
+    if (pad->swipe_btn) {
+        len += (size_t)snprintf(out + len, n - len, "%sswipe_btn=%s", len ? "," : "", button_name(pad->swipe_btn));
+        if (pad->swipe_axis != SWIPE_AXIS_DPAD && pad->swipe_axis < 3)
+            len += (size_t)snprintf(out + len, n - len, ",swipe_axis=%s", k_swipe_axes[pad->swipe_axis]);
     }
 }
 
@@ -263,7 +318,7 @@ void remap_init(const char *path)
         unsigned vid, pid;
         char text[RULES_TEXT];
         pad_rules_t rules;
-        if (sscanf(line, "%x:%x %383s", &vid, &pid, text) != 3 || !parse_rules(text, &rules) ||
+        if (sscanf(line, "%x:%x %447s", &vid, &pid, text) != 3 || !parse_rules(text, &rules) ||
             (!find_pad((uint16_t)vid, (uint16_t)pid) && g_npads == REMAP_MAX_PADS)) {
             log_line("remap: line ignored: %s", line);
             continue;
@@ -321,6 +376,132 @@ void remap_apply(pad_state_t *st)
     if (dz_right) deadzone_apply(&st->rx, &st->ry, dz_right);
 }
 
+void remap_swipe_reset(remap_swipe_state_t *sw)
+{
+    if (!sw) return;
+    memset(sw, 0, sizeof(*sw));
+}
+
+static uint8_t swipe_stick_dir(uint8_t x, uint8_t y, uint8_t prev)
+{
+    int dx = (int)x - 128, dy = (int)y - 128;
+    int ax = dx < 0 ? -dx : dx;
+    int ay = dy < 0 ? -dy : dy;
+    int th = prev ? SWIPE_STICK_OFF : SWIPE_STICK_ON;
+
+    if (ax < th && ay < th) return SWIPE_NONE;
+    if (ax >= ay) return dx < 0 ? SWIPE_LEFT : SWIPE_RIGHT;
+    return dy < 0 ? SWIPE_UP : SWIPE_DOWN;
+}
+
+static uint8_t swipe_dpad_dir(uint32_t buttons)
+{
+    if (buttons & PAD_DPAD_UP) return SWIPE_UP;
+    if (buttons & PAD_DPAD_DOWN) return SWIPE_DOWN;
+    if (buttons & PAD_DPAD_LEFT) return SWIPE_LEFT;
+    if (buttons & PAD_DPAD_RIGHT) return SWIPE_RIGHT;
+    return SWIPE_NONE;
+}
+
+void remap_swipe_input(pad_state_t *st, remap_swipe_state_t *sw, long now_ms)
+{
+    if (!st || !sw) return;
+
+    pthread_mutex_lock(&g_lock);
+    const pad_rules_t *pad = find_pad(st->vid, st->pid);
+    uint32_t btn = pad ? pad->swipe_btn : 0;
+    uint8_t axis = pad ? pad->swipe_axis : SWIPE_AXIS_DPAD;
+    pthread_mutex_unlock(&g_lock);
+
+    if (!btn) {
+        sw->held = 0;
+        sw->used = 0;
+        sw->last_dir = SWIPE_NONE;
+        return;
+    }
+
+    int held = (st->buttons & btn) != 0;
+    if (held) {
+        if (!sw->held) {
+            sw->held = 1;
+            sw->used = 0;
+            sw->last_dir = SWIPE_NONE;
+        }
+        /* Suppress trigger button while held; if no swipe fires, release sends a brief tap */
+        st->buttons &= ~btn;
+        if (btn == PAD_BTN_L2) st->l2 = 0;
+        if (btn == PAD_BTN_R2) st->r2 = 0;
+
+        uint8_t dir = SWIPE_NONE;
+        if (axis == SWIPE_AXIS_DPAD) {
+            dir = swipe_dpad_dir(st->buttons);
+            if (dir || sw->used)
+                st->buttons &= ~(PAD_DPAD_UP | PAD_DPAD_DOWN | PAD_DPAD_LEFT | PAD_DPAD_RIGHT);
+        } else if (axis == SWIPE_AXIS_LEFT) {
+            dir = swipe_stick_dir(st->lx, st->ly, sw->last_dir);
+            if (dir || sw->used) { st->lx = 128; st->ly = 128; }
+        } else {
+            dir = swipe_stick_dir(st->rx, st->ry, sw->last_dir);
+            if (dir || sw->used) { st->rx = 128; st->ry = 128; }
+        }
+
+        if (dir && dir != sw->last_dir) {
+            sw->used = 1;
+            sw->swipe_dir = dir;
+            sw->swipe_start_ms = now_ms;
+            sw->touch_id = (uint8_t)((sw->touch_id % 127) + 1);
+            sw->tap_end_ms = 0;
+            sw->tap_btn = 0;
+        }
+        sw->last_dir = dir;
+    } else if (sw->held) {
+        sw->held = 0;
+        sw->last_dir = SWIPE_NONE;
+        if (!sw->used) {
+            sw->tap_btn = btn;
+            sw->tap_end_ms = now_ms + SWIPE_TAP_MS;
+        }
+        sw->used = 0;
+    }
+}
+
+int remap_swipe_frame(remap_swipe_state_t *sw, long now_ms, uint32_t *buttons,
+                      uint8_t *touch_down, uint16_t *touch_x, uint16_t *touch_y, uint8_t *touch_id)
+{
+    if (!sw) return SWIPE_NONE;
+
+    if (sw->tap_btn) {
+        if (now_ms < sw->tap_end_ms) {
+            if (buttons) *buttons |= sw->tap_btn;
+        } else {
+            sw->tap_btn = 0;
+            sw->tap_end_ms = 0;
+        }
+    }
+
+    if (!sw->swipe_dir) return SWIPE_NONE;
+    long elapsed = now_ms - sw->swipe_start_ms;
+    if (elapsed < 0 || elapsed >= SWIPE_DURATION_MS) {
+        sw->swipe_dir = SWIPE_NONE;
+        return SWIPE_NONE;
+    }
+
+    /* Quadratic ease-out from edge-near start to opposite edge */
+    float t = (float)elapsed / (float)SWIPE_DURATION_MS;
+    float e = 1.0f - (1.0f - t) * (1.0f - t);
+    float x = TOUCH_CENTER_X, y = TOUCH_CENTER_Y;
+    if (sw->swipe_dir == SWIPE_UP)         y = TOUCH_BOTTOM_Y + (TOUCH_TOP_Y - TOUCH_BOTTOM_Y) * e;
+    else if (sw->swipe_dir == SWIPE_DOWN)  y = TOUCH_TOP_Y + (TOUCH_BOTTOM_Y - TOUCH_TOP_Y) * e;
+    else if (sw->swipe_dir == SWIPE_LEFT)  x = TOUCH_RIGHT_X + (TOUCH_LEFT_X - TOUCH_RIGHT_X) * e;
+    else if (sw->swipe_dir == SWIPE_RIGHT) x = TOUCH_LEFT_X + (TOUCH_RIGHT_X - TOUCH_LEFT_X) * e;
+
+    if (touch_down) *touch_down = 1;
+    if (touch_x) *touch_x = (uint16_t)(x < 0 ? 0 : x > TOUCH_MAX_X ? TOUCH_MAX_X : x + 0.5f);
+    if (touch_y) *touch_y = (uint16_t)(y < 0 ? 0 : y > 942 ? 942 : y + 0.5f);
+    if (touch_id) *touch_id = sw->touch_id ? sw->touch_id : 1;
+    return sw->swipe_dir;
+}
+
 int remap_set(uint16_t vid, uint16_t pid, const char *rules)
 {
     pad_rules_t parsed;
@@ -339,8 +520,10 @@ int remap_set(uint16_t vid, uint16_t pid, const char *rules)
     set_locked(vid, pid, &parsed);
     ok = save_locked();
     pthread_mutex_unlock(&g_lock);
-    log_line("remap: %04x:%04x now has %d rule(s), dead zones left %u%% right %u%%", vid, pid,
-             parsed.nrules, parsed.deadzone[0], parsed.deadzone[1]);
+    log_line("remap: %04x:%04x now has %d rule(s), dead zones left %u%% right %u%%, swipe %s/%s", vid, pid,
+             parsed.nrules, parsed.deadzone[0], parsed.deadzone[1],
+             parsed.swipe_btn ? button_name(parsed.swipe_btn) : "off",
+             parsed.swipe_axis < 3 ? k_swipe_axes[parsed.swipe_axis] : "?");
     return ok;
 }
 

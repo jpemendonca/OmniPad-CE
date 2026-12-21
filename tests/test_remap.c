@@ -428,6 +428,109 @@ static void test_remap_set_tableFull_refusesNewModelOnly(void)
     CHECK(same, "a known model can still change");
 }
 
+static void test_remap_swipe_parseSaveAndRejectBad(void)
+{
+    /* arrange */
+    fresh();
+
+    /* act */
+    int bad_ps = remap_set(DS4_VID, DS4_PID, "swipe_btn=ps");
+    int bad_axis = remap_set(DS4_VID, DS4_PID, "swipe_btn=create,swipe_axis=diag");
+    int dup = remap_set(DS4_VID, DS4_PID, "swipe_btn=create,swipe_btn=r3");
+    int ok = remap_set(DS4_VID, DS4_PID, "cross=circle,deadzone_right=10,swipe_btn=create,swipe_axis=left");
+    remap_init(RULES_FILE);
+
+    /* assert */
+    char json[512];
+    remap_json(json, sizeof json);
+    CHECK(!bad_ps, "PS cannot be the swipe trigger");
+    CHECK(!bad_axis, "unknown swipe axis is refused");
+    CHECK(!dup, "duplicate swipe_btn is refused");
+    CHECK(ok, "valid swipe rule is saved");
+    CHECK(strstr(json, "cross=circle") && strstr(json, "deadzone_right=10") &&
+          strstr(json, "swipe_btn=create,swipe_axis=left"),
+          "all three rule kinds round-trip together: %s", json);
+}
+
+static void test_remap_swipe_dpadHold_animatesAndSuppresses(void)
+{
+    /* arrange */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "swipe_btn=create");
+    remap_swipe_state_t sw;
+    remap_swipe_reset(&sw);
+    pad_state_t st = ds4_state(PAD_BTN_CREATE | PAD_DPAD_UP);
+
+    /* act: press create + up */
+    remap_swipe_input(&st, &sw, 1000);
+    uint32_t out_btn = 0;
+    uint8_t td = 0, tid1 = 0, tid2 = 0;
+    uint16_t tx = 0, y0 = 0, y1 = 0;
+    int d0 = remap_swipe_frame(&sw, 1000, &out_btn, &td, &tx, &y0, &tid1);
+    int d1 = remap_swipe_frame(&sw, 1120, &out_btn, &td, &tx, &y1, &tid1);
+    uint8_t td_end = 0;
+    int d_end = remap_swipe_frame(&sw, 1200, &out_btn, &td_end, &tx, &y1, &tid1);
+
+    /* trigger a second swipe after returning to neutral */
+    pad_state_t neutral = ds4_state(PAD_BTN_CREATE);
+    remap_swipe_input(&neutral, &sw, 1250);
+    pad_state_t down = ds4_state(PAD_BTN_CREATE | PAD_DPAD_DOWN);
+    remap_swipe_input(&down, &sw, 1300);
+    remap_swipe_frame(&sw, 1310, &out_btn, &td, &tx, &y1, &tid2);
+
+    /* assert */
+    CHECK(st.buttons == 0, "trigger and D-pad are hidden during swipe, got 0x%08x", st.buttons);
+    CHECK(d0 == SWIPE_UP && d1 == SWIPE_UP && td == 1 && y1 < y0, "swipe UP moves finger upward: %u -> %u", y0, y1);
+    CHECK(d_end == SWIPE_NONE && td_end == 0, "swipe ends cleanly after duration");
+    CHECK(tid2 != tid1, "consecutive swipes get distinct touch ids: %u vs %u", tid1, tid2);
+}
+
+static void test_remap_swipe_quickTap_replaysTriggerButton(void)
+{
+    /* arrange */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "swipe_btn=create");
+    remap_swipe_state_t sw;
+    remap_swipe_reset(&sw);
+    pad_state_t press = ds4_state(PAD_BTN_CREATE);
+    pad_state_t release = ds4_state(0);
+
+    /* act */
+    remap_swipe_input(&press, &sw, 500);
+    uint32_t during_hold = press.buttons;
+    remap_swipe_input(&release, &sw, 540);
+    uint32_t tap_on = 0, tap_off = 0;
+    remap_swipe_frame(&sw, 550, &tap_on, NULL, NULL, NULL, NULL);
+    remap_swipe_frame(&sw, 620, &tap_off, NULL, NULL, NULL, NULL);
+
+    /* assert */
+    CHECK(during_hold == 0, "trigger is held back while waiting for direction");
+    CHECK(tap_on == PAD_BTN_CREATE, "quick tap still sends Create on release, got 0x%08x", tap_on);
+    CHECK(tap_off == 0, "tap finishes after 60 ms, got 0x%08x", tap_off);
+}
+
+static void test_remap_swipe_stickAxis_triggersAndCentres(void)
+{
+    /* arrange */
+    fresh();
+    remap_set(DS4_VID, DS4_PID, "swipe_btn=l3,swipe_axis=left");
+    remap_swipe_state_t sw;
+    remap_swipe_reset(&sw);
+    pad_state_t st = ds4_state(PAD_BTN_L3);
+    st.lx = 240; st.ly = 128;
+
+    /* act */
+    remap_swipe_input(&st, &sw, 2000);
+    uint8_t td = 0, tid = 0;
+    uint16_t x0 = 0, x1 = 0, ty = 0;
+    remap_swipe_frame(&sw, 2000, NULL, &td, &x0, &ty, &tid);
+    int d = remap_swipe_frame(&sw, 2100, NULL, &td, &x1, &ty, &tid);
+
+    /* assert */
+    CHECK(st.buttons == 0 && st.lx == 128 && st.ly == 128, "left stick is centred during swipe, got lx=%u", st.lx);
+    CHECK(d == SWIPE_RIGHT && td == 1 && x1 > x0, "swipe RIGHT moves finger right: %u -> %u", x0, x1);
+}
+
 int main(void)
 {
     test_remap_active_noRules_isOff();
@@ -453,6 +556,10 @@ int main(void)
     test_remap_init_savedRules_comeBackAfterRestart();
     test_remap_init_damagedFile_keepsTheGoodLines();
     test_remap_set_tableFull_refusesNewModelOnly();
+    test_remap_swipe_parseSaveAndRejectBad();
+    test_remap_swipe_dpadHold_animatesAndSuppresses();
+    test_remap_swipe_quickTap_replaysTriggerButton();
+    test_remap_swipe_stickAxis_triggersAndCentres();
     remove(RULES_FILE);
     printf("test_remap: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

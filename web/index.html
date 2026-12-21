@@ -335,6 +335,63 @@
     .support-way .addr { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
     .support-way a.open { display: inline-block; margin-top: 4px; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
     .sup .actions { justify-content: flex-end; }
+    /* Swipe gestures modal */
+    .sw-back { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 14, 0.62); backdrop-filter: blur(4px); }
+    .sw-back.show { display: flex; animation: sw-fade 160ms ease-out; }
+    @keyframes sw-fade { from { opacity: 0; } to { opacity: 1; } }
+    .sw { width: 100%; max-width: 460px; max-height: 92vh; overflow: auto; padding: 20px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); animation: sw-pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+    @keyframes sw-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+    .sw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .sw-head h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.2px; }
+    .sw-head p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .sw-x { min-height: 32px; width: 32px; padding: 0; border-radius: 9px; font-size: 18px; line-height: 1; color: var(--muted); }
+    .sw-stage { position: relative; display: grid; grid-template-columns: 36px 1fr 36px; grid-template-rows: 36px 1fr 36px; align-items: center; justify-items: center; gap: 8px; padding: 14px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 14px; }
+    .sw-pad { grid-column: 2; grid-row: 2; position: relative; width: 100%; max-width: 290px; aspect-ratio: 1920 / 942; border-radius: 14px 14px 20px 20px; background: radial-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px), linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--pad-touch)), var(--pad-touch)); background-size: 12px 12px, 100% 100%; border: 1.5px solid var(--line-strong); overflow: hidden; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.16); transition: border-color 180ms ease, box-shadow 180ms ease; }
+    .sw-pad.flashing { border-color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 3px var(--accent-soft), 0 10px 28px rgba(0, 0, 0, 0.2); }
+    .sw-bar { position: absolute; top: 0; left: 10%; right: 10%; height: 3px; border-radius: 0 0 4px 4px; background: var(--accent); opacity: 0.45; box-shadow: 0 0 10px var(--accent); transition: opacity 180ms ease, box-shadow 180ms ease; }
+    .sw-pad.flashing .sw-bar { opacity: 1; box-shadow: 0 0 16px var(--accent), 0 2px 12px var(--accent); }
+    .sw-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+    .sw-trail { fill: none; stroke: url(#swTrailGrad); stroke-width: 13; stroke-linecap: round; opacity: 0; }
+    .sw-dot { fill: #fff; stroke: var(--accent); stroke-width: 3; filter: drop-shadow(0 0 7px var(--accent)); opacity: 0; }
+    .sw-ripple { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; }
+    .sw-arrow { width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; font-size: 16px; color: var(--muted); background: var(--panel); border: 1px solid var(--line-strong); transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 140ms ease; }
+    .sw-arrow:hover { color: var(--text); border-color: var(--accent); }
+    .sw-arrow.up { grid-column: 2; grid-row: 1; }
+    .sw-arrow.down { grid-column: 2; grid-row: 3; }
+    .sw-arrow.left { grid-column: 1; grid-row: 2; }
+    .sw-arrow.right { grid-column: 3; grid-row: 2; }
+    .sw-arrow.lit { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+    .sw-arrow.up.lit { transform: translateY(-3px); }
+    .sw-arrow.down.lit { transform: translateY(3px); }
+    .sw-arrow.left.lit { transform: translateX(-3px); }
+    .sw-arrow.right.lit { transform: translateX(3px); }
+    .sw-live { min-height: 20px; text-align: center; font-size: 12px; font-weight: 700; color: var(--accent-text); margin: -6px 0 12px; opacity: 0; transform: translateY(2px); transition: opacity 160ms ease, transform 160ms ease; }
+    .sw-live.show { opacity: 1; transform: none; }
+    .sw-card { padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 10px; transition: opacity 150ms ease; }
+    .sw-card.dim { opacity: 0.45; pointer-events: none; }
+    .sw-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line-strong); margin-bottom: 10px; cursor: pointer; text-align: left; }
+    .sw-toggle:hover { border-color: var(--accent); }
+    .sw-toggle b { font-size: 13px; display: block; color: var(--text); }
+    .sw-toggle small { font-size: 12px; color: var(--muted); font-weight: 400; }
+    .sw-switch { position: relative; flex: none; width: 42px; height: 24px; border-radius: 999px; background: var(--line-strong); transition: background 160ms ease; }
+    .sw-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28); transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+    .sw-toggle[aria-checked=true] .sw-switch { background: var(--accent); }
+    .sw-toggle[aria-checked=true] .sw-switch::after { transform: translateX(18px); }
+    .sw-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .sw-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+    .sw-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--panel); border: 1px solid var(--line-strong); color: var(--muted); }
+    .sw-pill.on { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+    .sw-pick.wait { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); animation: map-pulse 1s ease-in-out infinite; }
+    .sw-msg { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .sw-msg.warn { color: var(--warn); font-weight: 600; }
+    .sw-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .sw-seg button { min-height: 36px; padding: 6px 8px; font-size: 12px; border-radius: 9px; }
+    .sw-seg button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+    .sw-hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+    .sw-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
+    .sw-foot .done { background: var(--accent); border-color: var(--accent); color: #fff; }
+    html.tv .sw { max-width: 580px; }
+    @media (prefers-reduced-motion: reduce) { .sw-back.show, .sw, .sw-pick.wait { animation: none; } }
     html.tv .sup { max-width: 760px; }
     html.tv .sup h2 { font-size: 24px; }
     html.tv .sup p, html.tv .support-way .hint { font-size: 18px; }
@@ -426,6 +483,7 @@
         <div class="map-bar" id="mapBar">
           <button type="button" id="btnMap"></button>
           <button type="button" id="btnDz"></button>
+          <button type="button" id="btnSwipe"></button>
           <span class="map-msg" id="mapMsg" aria-live="polite"></span>
         </div>
         <div class="pad-wrap idle" id="padWrap">
@@ -561,6 +619,66 @@
       </div>
     </div>
 
+    <div class="sw-back" id="swBack">
+      <div class="sw" role="dialog" aria-modal="true" aria-labelledby="swTitle">
+        <div class="sw-head">
+          <div>
+            <h2 id="swTitle"></h2>
+            <p id="swSub"></p>
+          </div>
+          <button type="button" class="ghost sw-x" id="btnSwX" aria-label="Close">×</button>
+        </div>
+        <div class="sw-stage">
+          <button type="button" class="sw-arrow up" data-dir="1" aria-label="Swipe up">↑</button>
+          <button type="button" class="sw-arrow left" data-dir="3" aria-label="Swipe left">←</button>
+          <div class="sw-pad" id="swPad">
+            <div class="sw-bar"></div>
+            <svg viewBox="0 0 192 94" aria-hidden="true">
+              <defs>
+                <linearGradient id="swTrailGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="var(--accent)" stop-opacity="0"/>
+                  <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.9"/>
+                </linearGradient>
+              </defs>
+              <line class="sw-trail" id="swTrail" x1="96" y1="47" x2="96" y2="47"/>
+              <circle class="sw-ripple" id="swRipple" cx="96" cy="47" r="6"/>
+              <circle class="sw-dot" id="swDot" cx="96" cy="47" r="7"/>
+            </svg>
+          </div>
+          <button type="button" class="sw-arrow right" data-dir="4" aria-label="Swipe right">→</button>
+          <button type="button" class="sw-arrow down" data-dir="2" aria-label="Swipe down">↓</button>
+        </div>
+        <div class="sw-live" id="swLive">&nbsp;</div>
+        <button type="button" class="sw-toggle" id="btnSwEnable" role="switch" aria-checked="false">
+          <span><b id="swEnTitle"></b><small id="swEnSub"></small></span>
+          <span class="sw-switch" aria-hidden="true"></span>
+        </button>
+        <div class="sw-card dim" id="swCardBtn">
+          <div class="sw-row">
+            <div>
+              <div class="sw-label" id="swLblBtn"></div>
+              <div style="margin-top:6px"><span class="sw-pill" id="swBtnVal"></span></div>
+            </div>
+            <button type="button" class="sw-pick" id="btnSwPick"></button>
+          </div>
+          <div class="sw-msg" id="swMsg"></div>
+        </div>
+        <div class="sw-card dim" id="swCardAxis">
+          <div class="sw-label" id="swLblAxis"></div>
+          <div class="sw-seg" id="swSeg" role="group">
+            <button type="button" data-axis="dpad" aria-pressed="true" id="swAxDpad"></button>
+            <button type="button" data-axis="left" aria-pressed="false" id="swAxLeft"></button>
+            <button type="button" data-axis="right" aria-pressed="false" id="swAxRight"></button>
+          </div>
+        </div>
+        <div class="sw-hint" id="swHint"></div>
+        <div class="sw-foot">
+          <button type="button" class="danger ghost" id="btnSwOff"></button>
+          <button type="button" class="done" id="btnSwClose"></button>
+        </div>
+      </div>
+    </div>
+
     <footer><button type="button" class="support-foot" id="supportFoot"></button><span id="foot"></span> · <a href="/api/log" target="_blank" rel="noopener" id="rawLog"></a></footer>
   </div>
 
@@ -585,7 +703,14 @@
         hintFree: 'Conecte um controle por USB ou dongle pra testar aqui.',
         hintWait: 'Aperte qualquer botão pra começar.',
         ls: 'Analógico esq.', rs: 'Analógico dir.',
-        dz: 'Zona morta', dzReset: 'Desligar as duas', dzOff: 'Desligada', dzNote: 'Zona morta: para um analógico com drift. O movimento dentro do anel é ignorado, e o resto ainda vai até o fim. Fica salva para este modelo de controle.', none: 'Nenhum botão apertado',
+        dz: 'Zona morta', dzReset: 'Desligar as duas', dzOff: 'Desligada', dzNote: 'Zona morta: para um analógico com drift. O movimento dentro do anel é ignorado, e o resto ainda vai até o fim. Fica salva para este modelo de controle.',
+        sw: 'Gestos', swTitle: 'Gestos do touchpad', swSub: 'Segure um botão e empurre uma direção para deslizar no touchpad.',
+        swBtn: 'Botão ativador', swEn: 'Simular gestos no touchpad', swEnSub: 'Desligado por padrão para este modelo.', swNotSet: 'Desligado', swPick: 'Escolher botão', swCancel: 'Cancelar', swWait: 'Aperte o botão no controle…',
+        swNoPs: 'O botão PS não pode ser usado como ativador.', swSaved: b => `Ativador definido: ${b}.`,
+        swAxis: 'Controle da direção', swDpad: 'Direcional', swLeft: 'Analógico esq.', swRight: 'Analógico dir.',
+        swHint: 'Um toque rápido mantém a função normal do botão. Segurar + direção faz o deslize e esconde a direção do jogo. Clique nas setas acima para ver a animação.',
+        swOff: 'Desligar', swDone: 'Concluir', swDirs: ['', 'Cima', 'Baixo', 'Esquerda', 'Direita'],
+        swLive: d => `Deslize: ${d}`, none: 'Nenhum botão apertado',
         kRate: 'Relatórios/s', kAge: 'Último relatório', kInj: 'Injeções/s', kUp: 'Conectado há',
         kConn: 'Conexão', kState: 'Estado no PS5', kBat: 'Bateria', batUnknown: 'não informa', batCharging: 'carregando',
         ago: 'atrás', never: 'nunca',
@@ -654,7 +779,14 @@
         hintFree: 'Plug in a controller over USB or a dongle to test it here.',
         hintWait: 'Press any button to start.',
         ls: 'Left stick', rs: 'Right stick',
-        dz: 'Dead zone', dzReset: 'Turn both off', dzOff: 'Off', dzNote: 'Dead zone: for a stick that drifts. Movement inside the ring is ignored, and the rest still reaches the full range. Saved for this controller model.', none: 'No button pressed',
+        dz: 'Dead zone', dzReset: 'Turn both off', dzOff: 'Off', dzNote: 'Dead zone: for a stick that drifts. Movement inside the ring is ignored, and the rest still reaches the full range. Saved for this controller model.',
+        sw: 'Swipes', swTitle: 'Touchpad swipe gestures', swSub: 'Hold one button and push a direction to swipe the touchpad.',
+        swBtn: 'Trigger button', swEn: 'Simulate touchpad swipes', swEnSub: 'Off by default for this controller model.', swNotSet: 'Off', swPick: 'Choose button', swCancel: 'Cancel', swWait: 'Press a button on the controller…',
+        swNoPs: 'The PS button cannot be used as the trigger.', swSaved: b => `Trigger set to ${b}.`,
+        swAxis: 'Direction control', swDpad: 'D-pad', swLeft: 'Left stick', swRight: 'Right stick',
+        swHint: 'A quick tap keeps the button’s normal action. Hold + direction swipes and hides the direction from the game. Click the arrows above to preview.',
+        swOff: 'Turn off', swDone: 'Done', swDirs: ['', 'Up', 'Down', 'Left', 'Right'],
+        swLive: d => `Swipe: ${d}`, none: 'No button pressed',
         kRate: 'Reports/s', kAge: 'Last report', kInj: 'Injections/s', kUp: 'Connected for',
         kConn: 'Connection', kState: 'State on PS5', kBat: 'Battery', batUnknown: 'not reported', batCharging: 'charging',
         ago: 'ago', never: 'never',
@@ -722,7 +854,14 @@
         mapDefault: '恢复默认', mapReset: '全部恢复默认', mapScope: '对本型号手柄生效，并会保存下来。', dpad: '方向键',
         hintFree: '用 USB 线或接收器接上手柄，就能在这里测试。',
         hintWait: '按任意键开始。',
-        ls: '左摇杆', rs: '右摇杆', dz: '死区', dzOff: '关闭', dzReset: '两个都关闭', dzNote: '死区：用于会漂移的摇杆。圆环内的移动会被忽略，其余行程仍能推到底。按这个手柄型号保存。', none: '没有按键被按下',
+        ls: '左摇杆', rs: '右摇杆', dz: '死区', dzOff: '关闭', dzReset: '两个都关闭', dzNote: '死区：用于会漂移的摇杆。圆环内的移动会被忽略，其余行程仍能推到底。按这个手柄型号保存。',
+        sw: '滑动手势', swTitle: '触摸板滑动手势', swSub: '按住一个按钮再推动方向，即可滑动触摸板。',
+        swBtn: '触发按钮', swEn: '模拟触摸板滑动', swEnSub: '此手柄型号默认关闭。', swNotSet: '关闭', swPick: '选择按钮', swCancel: '取消', swWait: '请按手柄上的按钮…',
+        swNoPs: 'PS 键不能用作触发按钮。', swSaved: b => `已设为：${b}。`,
+        swAxis: '方向控制', swDpad: '方向键', swLeft: '左摇杆', swRight: '右摇杆',
+        swHint: '短按保留按钮原本功能；按住再推方向会执行滑动并屏蔽该方向输入。点击上方箭头可预览动画。',
+        swOff: '关闭', swDone: '完成', swDirs: ['', '上', '下', '左', '右'],
+        swLive: d => `滑动：${d}`, none: '没有按键被按下',
         kRate: '报文/秒', kAge: '最近一帧', kInj: '注入/秒', kUp: '已连接',
         kConn: '连接方式', kState: 'PS5 侧状态', kBat: '电量', batUnknown: '未上报', batCharging: '充电中',
         ago: '前', never: '从未',
@@ -791,7 +930,14 @@
         hintFree: 'Conecta un mando por USB o dongle para probarlo aquí.',
         hintWait: 'Pulsa cualquier botón para empezar.',
         ls: 'Stick izquierdo', rs: 'Stick derecho',
-        dz: 'Zona muerta', dzReset: 'Apagar las dos', dzOff: 'Apagada', dzNote: 'Zona muerta: para un stick con drift. El movimiento dentro del anillo se ignora, y el resto sigue llegando al máximo. Se guarda para este modelo de control.', none: 'Ningún botón pulsado',
+        dz: 'Zona muerta', dzReset: 'Apagar las dos', dzOff: 'Apagada', dzNote: 'Zona muerta: para un stick con drift. El movimiento dentro del anillo se ignora, y el resto sigue llegando al máximo. Se guarda para este modelo de control.',
+        sw: 'Gestos', swTitle: 'Gestos del touchpad', swSub: 'Mantén un botón y empuja una dirección para deslizar el touchpad.',
+        swBtn: 'Botón activador', swEn: 'Simular gestos del touchpad', swEnSub: 'Desactivado por defecto para este modelo.', swNotSet: 'Apagado', swPick: 'Elegir botón', swCancel: 'Cancelar', swWait: 'Pulsa un botón en el control…',
+        swNoPs: 'El botón PS no puede usarse como activador.', swSaved: b => `Activador: ${b}.`,
+        swAxis: 'Control de dirección', swDpad: 'Cruceta', swLeft: 'Stick izq.', swRight: 'Stick der.',
+        swHint: 'Un toque rápido mantiene la función normal. Mantener + dirección desliza y oculta la dirección del juego. Pulsa las flechas arriba para ver la animación.',
+        swOff: 'Desactivar', swDone: 'Listo', swDirs: ['', 'Arriba', 'Abajo', 'Izquierda', 'Derecha'],
+        swLive: d => `Deslizamiento: ${d}`, none: 'Ningún botón pulsado',
         kRate: 'Informes/s', kAge: 'Último informe', kInj: 'Inyecciones/s', kUp: 'Conectado desde hace',
         kConn: 'Conexión', kState: 'Estado en la PS5', kBat: 'Batería', batUnknown: 'no informa', batCharging: 'cargando',
         ago: 'atrás', never: 'nunca',
@@ -860,7 +1006,14 @@
         hintFree: 'Branchez une manette en USB ou par dongle pour la tester ici.',
         hintWait: 'Appuyez sur un bouton pour commencer.',
         ls: 'Stick gauche', rs: 'Stick droit',
-        dz: 'Zone morte', dzReset: 'Désactiver les deux', dzOff: 'Désactivée', dzNote: 'Zone morte : pour un stick qui dérive. Le mouvement dans l’anneau est ignoré, et le reste atteint toujours le maximum. Enregistrée pour ce modèle de manette.', none: 'Aucun bouton appuyé',
+        dz: 'Zone morte', dzReset: 'Désactiver les deux', dzOff: 'Désactivée', dzNote: 'Zone morte : pour un stick qui dérive. Le mouvement dans l’anneau est ignoré, et le reste atteint toujours le maximum. Enregistrée pour ce modèle de manette.',
+        sw: 'Gestes', swTitle: 'Gestes du pavé tactile', swSub: 'Maintenez un bouton et poussez une direction pour glisser sur le pavé.',
+        swBtn: 'Bouton déclencheur', swEn: 'Simuler les glissements du pavé', swEnSub: 'Désactivé par défaut pour ce modèle.', swNotSet: 'Désactivé', swPick: 'Choisir un bouton', swCancel: 'Annuler', swWait: 'Appuyez sur un bouton…',
+        swNoPs: 'Le bouton PS ne peut pas être utilisé.', swSaved: b => `Déclencheur : ${b}.`,
+        swAxis: 'Contrôle de direction', swDpad: 'Croix dir.', swLeft: 'Stick gauche', swRight: 'Stick droit',
+        swHint: 'Un appui court garde la fonction normale. Maintenir + direction déclenche le glissement. Cliquez sur les flèches ci-dessus pour prévisualiser.',
+        swOff: 'Désactiver', swDone: 'Terminé', swDirs: ['', 'Haut', 'Bas', 'Gauche', 'Droite'],
+        swLive: d => `Glissement : ${d}`, none: 'Aucun bouton appuyé',
         kRate: 'Rapports/s', kAge: 'Dernier rapport', kInj: 'Injections/s', kUp: 'Connectée depuis',
         kConn: 'Connexion', kState: 'État sur la PS5', kBat: 'Batterie', batUnknown: 'non indiquée', batCharging: 'en charge',
         ago: 'plus tôt', never: 'jamais',
@@ -929,7 +1082,14 @@
         hintFree: 'Schließe einen Controller per USB oder Dongle an, um ihn hier zu testen.',
         hintWait: 'Drücke eine beliebige Taste, um zu beginnen.',
         ls: 'Linker Stick', rs: 'Rechter Stick',
-        dz: 'Totzone', dzReset: 'Beide ausschalten', dzOff: 'Aus', dzNote: 'Totzone: für einen driftenden Stick. Bewegung innerhalb des Rings wird ignoriert, der Rest erreicht weiterhin den vollen Ausschlag. Gespeichert für dieses Controller-Modell.', none: 'Keine Taste gedrückt',
+        dz: 'Totzone', dzReset: 'Beide ausschalten', dzOff: 'Aus', dzNote: 'Totzone: für einen driftenden Stick. Bewegung innerhalb des Rings wird ignoriert, der Rest erreicht weiterhin den vollen Ausschlag. Gespeichert für dieses Controller-Modell.',
+        sw: 'Gesten', swTitle: 'Touchpad-Wischgesten', swSub: 'Eine Taste halten und eine Richtung drücken, um zu wischen.',
+        swBtn: 'Auslösetaste', swEn: 'Touchpad-Wischgesten simulieren', swEnSub: 'Für dieses Modell standardmäßig aus.', swNotSet: 'Aus', swPick: 'Taste wählen', swCancel: 'Abbrechen', swWait: 'Taste am Controller drücken…',
+        swNoPs: 'Die PS-Taste kann nicht verwendet werden.', swSaved: b => `Auslöser: ${b}.`,
+        swAxis: 'Richtungssteuerung', swDpad: 'Steuerkreuz', swLeft: 'Linker Stick', swRight: 'Rechter Stick',
+        swHint: 'Kurzes Tippen behält die normale Funktion. Halten + Richtung wischt und unterdrückt die Richtung im Spiel. Pfeile oben klicken für Vorschau.',
+        swOff: 'Ausschalten', swDone: 'Fertig', swDirs: ['', 'Hoch', 'Runter', 'Links', 'Rechts'],
+        swLive: d => `Wischen: ${d}`, none: 'Keine Taste gedrückt',
         kRate: 'Berichte/s', kAge: 'Letzter Bericht', kInj: 'Injektionen/s', kUp: 'Verbunden seit',
         kConn: 'Verbindung', kState: 'Status auf der PS5', kBat: 'Akku', batUnknown: 'nicht gemeldet', batCharging: 'lädt',
         ago: 'her', never: 'nie',
@@ -998,7 +1158,14 @@
         hintFree: 'Подключите контроллер по USB или через донгл, чтобы проверить его здесь.',
         hintWait: 'Нажмите любую кнопку, чтобы начать.',
         ls: 'Левый стик', rs: 'Правый стик',
-        dz: 'Мёртвая зона', dzReset: 'Выключить обе', dzOff: 'Выкл.', dzNote: 'Мёртвая зона: для стика с дрейфом. Движение внутри кольца игнорируется, а остальной ход по-прежнему доходит до максимума. Сохраняется для этой модели контроллера.', none: 'Кнопки не нажаты',
+        dz: 'Мёртвая зона', dzReset: 'Выключить обе', dzOff: 'Выкл.', dzNote: 'Мёртвая зона: для стика с дрейфом. Движение внутри кольца игнорируется, а остальной ход по-прежнему доходит до максимума. Сохраняется для этой модели контроллера.',
+        sw: 'Жесты', swTitle: 'Жесты тачпада', swSub: 'Удерживайте кнопку и нажмите направление для свайпа по тачпаду.',
+        swBtn: 'Кнопка активации', swEn: 'Эмуляция свайпов тачпада', swEnSub: 'По умолчанию выключено для этой модели.', swNotSet: 'Выкл.', swPick: 'Выбрать кнопку', swCancel: 'Отмена', swWait: 'Нажмите кнопку на контроллере…',
+        swNoPs: 'Кнопку PS нельзя использовать.', swSaved: b => `Активатор: ${b}.`,
+        swAxis: 'Выбор направления', swDpad: 'Крестовина', swLeft: 'Левый стик', swRight: 'Правый стик',
+        swHint: 'Короткое нажатие сохраняет обычное действие кнопки. Удержание + направление делает свайп. Нажмите стрелки выше для предпросмотра.',
+        swOff: 'Выключить', swDone: 'Готово', swDirs: ['', 'Вверх', 'Вниз', 'Влево', 'Вправо'],
+        swLive: d => `Свайп: ${d}`, none: 'Кнопки не нажаты',
         kRate: 'Отчётов/с', kAge: 'Последний отчёт', kInj: 'Инъекций/с', kUp: 'Подключён',
         kConn: 'Подключение', kState: 'Состояние на PS5', kBat: 'Батарея', batUnknown: 'нет данных', batCharging: 'заряжается',
         ago: 'назад', never: 'никогда',
@@ -1067,7 +1234,14 @@
         hintFree: 'USBまたはドングルでコントローラーを接続すると、ここでテストできます。',
         hintWait: 'いずれかのボタンを押すと始まります。',
         ls: '左スティック', rs: '右スティック',
-        dz: 'デッドゾーン', dzReset: '両方オフにする', dzOff: 'オフ', dzNote: 'デッドゾーン：ドリフトするスティック用です。リング内の動きは無視され、それ以外は最大まで届きます。このコントローラーのモデルに保存されます。', none: 'ボタンは押されていません',
+        dz: 'デッドゾーン', dzReset: '両方オフにする', dzOff: 'オフ', dzNote: 'デッドゾーン：ドリフトするスティック用です。リング内の動きは無視され、それ以外は最大まで届きます。このコントローラーのモデルに保存されます。',
+        sw: 'ジェスチャー', swTitle: 'タッチパッドスワイプ', swSub: 'ボタンを押しながら方向を入力してスワイプします。',
+        swBtn: 'トリガーボタン', swEn: 'タッチパッドスワイプを有効にする', swEnSub: 'このモデルでは既定でオフです。', swNotSet: 'オフ', swPick: 'ボタンを選ぶ', swCancel: 'キャンセル', swWait: 'コントローラーのボタンを押してください…',
+        swNoPs: 'PSボタンはトリガーに使えません。', swSaved: b => `トリガー：${b}。`,
+        swAxis: '方向入力', swDpad: '方向キー', swLeft: '左スティック', swRight: '右スティック',
+        swHint: '短押しは元の機能を維持します。長押し＋方向でスワイプし、ゲームへの方向入力を隠します。上の矢印を押すとプレビューできます。',
+        swOff: 'オフにする', swDone: '完了', swDirs: ['', '上', '下', '左', '右'],
+        swLive: d => `スワイプ：${d}`, none: 'ボタンは押されていません',
         kRate: 'レポート/秒', kAge: '最新のレポート', kInj: '送信/秒', kUp: '接続時間',
         kConn: '接続方法', kState: 'PS5での状態', kBat: 'バッテリー', batUnknown: '不明', batCharging: '充電中',
         ago: '前', never: 'なし',
@@ -1198,6 +1372,13 @@
       if (last) { renderBt(last.bt); renderStatus(last); renderUpdate(); }
       $('lblLS').textContent = T.ls; $('lblRS').textContent = T.rs;
       $('lblDzL').textContent = T.dz; $('lblDzR').textContent = T.dz; $('dzNoteText').textContent = T.dzNote; $('btnDzReset').textContent = T.dzReset;
+      const S = T.swTitle ? T : I18N.en;
+      $('swTitle').textContent = S.swTitle; $('swSub').textContent = S.swSub;
+      $('swEnTitle').textContent = S.swEn; $('swEnSub').textContent = S.swEnSub;
+      $('swLblBtn').textContent = S.swBtn; $('swLblAxis').textContent = S.swAxis;
+      $('swAxDpad').textContent = S.swDpad; $('swAxLeft').textContent = S.swLeft; $('swAxRight').textContent = S.swRight;
+      $('swHint').textContent = S.swHint; $('btnSwOff').textContent = S.swOff; $('btnSwClose').textContent = S.swDone;
+      if ($('swBack').classList.contains('show') && last) renderSwipeModal(last.slots[selected]);
       $('kRate').textContent = T.kRate; $('kAge').textContent = T.kAge; $('kInj').textContent = T.kInj;
       $('kUp').textContent = T.kUp; $('kConn').textContent = T.kConn; $('kState').textContent = T.kState; $('kBat').textContent = T.kBat;
       $('btnPS').textContent = T.ps; $('btnDrop').textContent = T.drop;
@@ -1261,13 +1442,23 @@
     function remapSplit(text) { return text ? text.split(',') : []; }
     /* Dead zones ride in the same rules text as the buttons, as deadzone_left=N and deadzone_right=N */
     const DZ_KEYS = ['deadzone_left', 'deadzone_right'], DZ_SIDES = ['L', 'R'], DZ_TRAVEL = 33;
+    const SW_KEYS = ['swipe_btn', 'swipe_axis'];
     let dzDrag = [null, null];   // a value being dragged, shown before it is saved
     let dzOn = false, dzKey = '';  // the dead zone panel is open, for this slot and model
+    let swWait = false, swEnd = 0, swIgnore = 0, swKey = '', swTimer = 0, swMsg = '', swWarn = false, swLastDir = 0, swAnim = 0, swFlashT = 0, swOpenOn = false, swDraftAxis = 'dpad';
+    function swText() { return T.swTitle ? T : I18N.en; }
     function isDeadzone(rule) { return DZ_KEYS.includes(rule.split('=')[0]); }
-    function buttonRules(s) { return remapSplit(remapRules[remapKey(s)]).filter(r => !isDeadzone(r)); }
+    function isSwipe(rule) { return SW_KEYS.includes(rule.split('=')[0]); }
+    function buttonRules(s) { return remapSplit(remapRules[remapKey(s)]).filter(r => !isDeadzone(r) && !isSwipe(r)); }
     function deadzonesOf(s) {
       const rules = remapSplit(remapRules[remapKey(s)]);
       return DZ_KEYS.map(k => { const r = rules.find(x => x.split('=')[0] === k); return r ? Number(r.split('=')[1]) || 0 : 0; });
+    }
+    function swipeOf(s) {
+      const rules = remapSplit(remapRules[remapKey(s)]);
+      const b = rules.find(x => x.startsWith('swipe_btn='));
+      const a = rules.find(x => x.startsWith('swipe_axis='));
+      return { btn: b ? b.split('=')[1] : '', axis: a ? a.split('=')[1] : 'dpad' };
     }
     function comboLabel(from) { return from.split('+').map(remapLabel).join(' + '); }
     function sameCombo(a, b) { return a.split('+').sort().join() === b.split('+').sort().join(); }
@@ -1328,14 +1519,17 @@
       if (dzOn && (!known || `${selected}|${remapKey(s)}` !== dzKey)) dzOn = false;
       const rules = known ? buttonRules(s) : [];
       const zones = known ? deadzonesOf(s).filter(Boolean).length : 0;
+      const sw = known ? swipeOf(s) : { btn: '', axis: 'dpad' };
+      const swLbl = swText().sw;
       setText($('mapMsg'), mapText || (mapOn ? T.mapHint : ''));
       $('mapMsg').classList.toggle('warn', mapWarn);
-      const shown = [lang, known ? remapKey(s) : '', rules.join(), mapOn, mapWait, dzOn, zones].join('|');
+      const shown = [lang, known ? remapKey(s) : '', rules.join(), mapOn, mapWait, dzOn, zones, sw.btn, sw.axis].join('|');
       if (shown === remapShown) return;      // render() runs many times a second: rebuild only on a change
       remapShown = shown;
       $('mapBar').style.display = known ? '' : 'none';
       $('btnMap').textContent = mapWait ? T.mapCancel : mapOn ? T.mapDone : rules.length ? `${T.map} (${rules.length})` : T.map;
       $('btnDz').textContent = dzOn ? T.mapDone : zones ? `${T.dz} (${zones})` : T.dz;
+      $('btnSwipe').textContent = sw.btn ? `${swLbl} · ${remapLabel(sw.btn)}` : swLbl;
       $('padWrap').classList.toggle('mapping', mapOn);
       const targets = rules.map(r => r.split('=')[1]);
       Object.keys(MAP_HITS).forEach(name => {
@@ -1483,15 +1677,156 @@
       } catch (e) { /* the state poll already reports the link */ }
     }
 
-    async function saveRemap(s, rules, done, dz) {
+    async function saveRemap(s, rules, done, dz, sw) {
       const zones = (dz || deadzonesOf(s)).map((pct, i) => pct ? `${DZ_KEYS[i]}=${pct}` : '').filter(Boolean);
-      const all = [...rules.filter(r => !isDeadzone(r)), ...zones];
+      const cfg = sw || swipeOf(s);
+      const swRules = cfg.btn ? [`swipe_btn=${cfg.btn}`, ...(cfg.axis && cfg.axis !== 'dpad' ? [`swipe_axis=${cfg.axis}`] : [])] : [];
+      const all = [...rules.filter(r => !isDeadzone(r) && !isSwipe(r)), ...zones, ...swRules];
       mapSay(done);
       try {
         const r = await fetch(`/api/remap?vid=${s.vid}&pid=${s.pid}&rules=${encodeURIComponent(all.join(','))}`, { method: 'POST' });
         if (!r.ok) mapSay(T.mapBad, true);
       } catch (e) { mapSay(T.mapLost, true); }
       await loadRemap();
+    }
+
+    /* ---------- swipe gestures modal ---------- */
+    const SW_PATHS = {
+      1: [96, 76, 96, 18],   // up
+      2: [96, 18, 96, 76],   // down
+      3: [158, 47, 34, 47],  // left
+      4: [34, 47, 158, 47],  // right
+    };
+
+    function playSwipeAnim(dir) {
+      const pts = SW_PATHS[dir];
+      if (!pts) return;
+      const [x0, y0, x1, y1] = pts;
+      const S = swText();
+      const pad = $('swPad'), dot = $('swDot'), trail = $('swTrail'), rip = $('swRipple'), live = $('swLive');
+      const grad = document.getElementById('swTrailGrad');
+      if (swAnim) cancelAnimationFrame(swAnim);
+      clearTimeout(swFlashT);
+      document.querySelectorAll('.sw-arrow').forEach(b => b.classList.toggle('lit', Number(b.dataset.dir) === dir));
+      pad.classList.add('flashing');
+      live.textContent = S.swLive(S.swDirs[dir] || '');
+      live.classList.add('show');
+      grad.setAttribute('x1', x0); grad.setAttribute('y1', y0);
+      grad.setAttribute('x2', x1); grad.setAttribute('y2', y1);
+      grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+      const start = performance.now(), dur = 520, hold = 220;
+      const tick = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const e = 1 - Math.pow(1 - t, 3);
+        const cx = x0 + (x1 - x0) * e, cy = y0 + (y1 - y0) * e;
+        const tailT = Math.max(0, e - 0.55);
+        const tx = x0 + (x1 - x0) * tailT, ty = y0 + (y1 - y0) * tailT;
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+        dot.style.opacity = String(t < 0.85 ? 1 : (1 - t) / 0.15);
+        trail.setAttribute('x1', tx); trail.setAttribute('y1', ty);
+        trail.setAttribute('x2', cx); trail.setAttribute('y2', cy);
+        trail.style.opacity = String(Math.sin(t * Math.PI) * 0.95);
+        const rt = Math.min(1, (now - start) / 260);
+        rip.setAttribute('cx', x0); rip.setAttribute('cy', y0);
+        rip.setAttribute('r', 5 + rt * 18);
+        rip.style.opacity = String((1 - rt) * 0.7);
+        if (now - start < dur) {
+          swAnim = requestAnimationFrame(tick);
+        } else {
+          swAnim = 0;
+          dot.style.opacity = '0'; trail.style.opacity = '0'; rip.style.opacity = '0';
+          swFlashT = setTimeout(() => {
+            pad.classList.remove('flashing');
+            live.classList.remove('show');
+            document.querySelectorAll('.sw-arrow').forEach(b => b.classList.remove('lit'));
+          }, hold);
+        }
+      };
+      swAnim = requestAnimationFrame(tick);
+    }
+
+    function renderSwipeModal(s) {
+      const known = s && s.status !== ST_FREE && (s.vid || s.pid);
+      if (!known) { closeSwipeModal(); return; }
+      const S = swText(), cfg = swipeOf(s);
+      const on = !!cfg.btn || swOpenOn;
+      $('btnSwEnable').setAttribute('aria-checked', on ? 'true' : 'false');
+      $('swCardBtn').classList.toggle('dim', !on);
+      $('swCardAxis').classList.toggle('dim', !on);
+      const pill = $('swBtnVal');
+      pill.textContent = cfg.btn ? remapLabel(cfg.btn) : S.swNotSet;
+      pill.classList.toggle('on', !!cfg.btn);
+      const pick = $('btnSwPick');
+      pick.disabled = !on;
+      pick.textContent = swWait ? S.swCancel : S.swPick;
+      pick.classList.toggle('wait', swWait);
+      const msg = $('swMsg');
+      msg.textContent = swWait ? S.swWait : swMsg;
+      msg.classList.toggle('warn', swWarn);
+      const axis = cfg.btn ? cfg.axis : swDraftAxis;
+      $('swAxDpad').disabled = !on; $('swAxLeft').disabled = !on; $('swAxRight').disabled = !on;
+      $('swAxDpad').setAttribute('aria-pressed', axis === 'dpad');
+      $('swAxLeft').setAttribute('aria-pressed', axis === 'left');
+      $('swAxRight').setAttribute('aria-pressed', axis === 'right');
+      $('btnSwOff').disabled = !cfg.btn;
+    }
+
+    function openSwipeModal() {
+      const s = last && last.slots[selected];
+      if (!s || s.status === ST_FREE || !(s.vid || s.pid)) return;
+      if (mapOn) stopMapping();
+      swWait = false; swMsg = ''; swWarn = false; swKey = `${selected}|${remapKey(s)}`;
+      swOpenOn = !!swipeOf(s).btn;
+      swDraftAxis = swipeOf(s).axis || 'dpad';
+      $('swBack').classList.add('show');
+      renderSwipeModal(s);
+      setTimeout(() => { if ($('swBack').classList.contains('show')) playSwipeAnim(4); }, 180);
+    }
+
+    function stopSwipePick() {
+      swWait = false; swIgnore = 0; clearInterval(swTimer); swTimer = 0;
+    }
+
+    function closeSwipeModal() {
+      stopSwipePick(); swOpenOn = false;
+      $('swBack').classList.remove('show');
+    }
+
+    function toggleSwipePick() {
+      const s = last && last.slots[selected];
+      if (!s || s.status === ST_FREE) return;
+      if (swWait) { stopSwipePick(); swMsg = ''; swWarn = false; renderSwipeModal(s); return; }
+      swWait = true; swMsg = ''; swWarn = false; swIgnore = s.raw_buttons >>> 0;
+      swEnd = Date.now() + 10000;
+      renderSwipeModal(s);
+      swTimer = setInterval(() => {
+        if (Date.now() >= swEnd) { stopSwipePick(); if (last) renderSwipeModal(last.slots[selected]); }
+      }, 250);
+    }
+
+    async function watchSwipeInput(s) {
+      if (!$('swBack').classList.contains('show')) return;
+      if (`${selected}|${remapKey(s)}` !== swKey) { closeSwipeModal(); return; }
+      const d = s.swipe_dir || 0;
+      if (d && d !== swLastDir) playSwipeAnim(d);
+      swLastDir = d;
+      if (!swWait) return;
+      const raw = s.raw_buttons >>> 0;
+      swIgnore &= raw;
+      const pressed = (raw | (s.raw_seen >>> 0)) & ~swIgnore;
+      if (!pressed) return;
+      if (pressed & PS_BIT) {
+        swIgnore |= raw & PS_BIT;
+        swMsg = swText().swNoPs; swWarn = true;
+        renderSwipeModal(s);
+        return;
+      }
+      const name = Object.keys(REMAP_BITS).find(k => k !== 'ps' && (pressed & (1 << REMAP_BITS[k])));
+      if (!name) return;
+      stopSwipePick();
+      swMsg = swText().swSaved(remapLabel(name)); swWarn = false;
+      await saveRemap(s, buttonRules(s), '', null, { btn: name, axis: swDraftAxis });
+      renderSwipeModal(last ? last.slots[selected] : s);
     }
 
     /* Shows each stick's dead zone as a ring around its centre. Returns the percents shown. */
@@ -1614,6 +1949,7 @@
       const raw = (v, out) => (live && dzOn && v != null ? v : out);
       const rawL = [raw(s.raw_lx, lx), raw(s.raw_ly, ly)], rawR = [raw(s.raw_rx, rx), raw(s.raw_ry, ry)];
       const dz = renderDeadzones(s);
+      watchSwipeInput(s);
       [['m-l', rawL, dz[0]], ['m-r', rawR, dz[1]]].forEach(([id, [x, y], pct]) => {
         $(id).setAttribute('cx', 42 + off(x) * DZ_TRAVEL); $(id).setAttribute('cy', 42 + off(y) * DZ_TRAVEL);
         $(id).classList.toggle('rest', pct > 0 && Math.hypot(x - 128, y - 128) / 127 <= pct / 100);
@@ -2203,6 +2539,46 @@
       $('reportDetails').addEventListener('toggle', previewReport);
       $('btnMap').addEventListener('click', toggleMapping);
       $('btnDz').addEventListener('click', toggleDeadzones);
+      $('btnSwipe').addEventListener('click', openSwipeModal);
+      $('btnSwX').addEventListener('click', closeSwipeModal);
+      $('btnSwClose').addEventListener('click', closeSwipeModal);
+      $('swBack').addEventListener('click', e => { if (e.target === $('swBack')) closeSwipeModal(); });
+      $('btnSwPick').addEventListener('click', toggleSwipePick);
+      $('btnSwEnable').addEventListener('click', async () => {
+        const s = last && last.slots[selected];
+        if (!s || s.status === ST_FREE) return;
+        const cfg = swipeOf(s);
+        const on = !!cfg.btn || swOpenOn;
+        if (on) {
+          stopSwipePick(); swOpenOn = false; swMsg = ''; swWarn = false;
+          if (cfg.btn) await saveRemap(s, buttonRules(s), '', null, { btn: '', axis: 'dpad' });
+        } else {
+          swOpenOn = true; swMsg = ''; swWarn = false;
+        }
+        renderSwipeModal(last ? last.slots[selected] : s);
+      });
+      $('btnSwOff').addEventListener('click', async () => {
+        const s = last && last.slots[selected];
+        if (!s || s.status === ST_FREE) return;
+        stopSwipePick(); swOpenOn = false; swMsg = ''; swWarn = false;
+        await saveRemap(s, buttonRules(s), '', null, { btn: '', axis: 'dpad' });
+        renderSwipeModal(last ? last.slots[selected] : s);
+      });
+      document.querySelectorAll('#swSeg button').forEach(b => {
+        b.addEventListener('click', async () => {
+          const s = last && last.slots[selected];
+          if (!s || s.status === ST_FREE) return;
+          const cfg = swipeOf(s);
+          if (!cfg.btn && !swOpenOn) return;
+          swDraftAxis = b.dataset.axis;
+          if (cfg.btn) await saveRemap(s, buttonRules(s), '', null, { btn: cfg.btn, axis: swDraftAxis });
+          renderSwipeModal(last ? last.slots[selected] : s);
+          playSwipeAnim(4);
+        });
+      });
+      document.querySelectorAll('.sw-arrow').forEach(b => {
+        b.addEventListener('click', () => playSwipeAnim(Number(b.dataset.dir)));
+      });
       $('btnDzReset').addEventListener('click', async () => {
         const s = last && last.slots[selected];
         if (s && s.status !== ST_FREE) { await saveRemap(s, buttonRules(s), '', [0, 0]); renderDeadzones(last.slots[selected]); }
@@ -2224,6 +2600,7 @@
       });
       pad.addEventListener('pointerleave', () => setMapHover(''));
       document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && $('swBack').classList.contains('show')) { closeSwipeModal(); return; }
         if (e.key === 'Escape' && $('supBack').classList.contains('show')) { hideSupport(); return; }
         if (e.key === 'Escape' && mapWait) { mapCancel(); mapSay(''); refreshRemap(); }
       });
