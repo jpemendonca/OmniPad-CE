@@ -274,6 +274,8 @@
     .upd-toast { position: sticky; top: 10px; z-index: 40; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin: 0 auto 14px; padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--panel); color: var(--accent-text); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-size: 14px; font-weight: 600; }
     .upd-toast[hidden] { display: none; }
     .upd-toast.bad { color: var(--bad); border-color: var(--bad); border-radius: 14px; }
+    .upd-toast.love { color: var(--text); border-color: color-mix(in srgb, var(--love) 50%, transparent); background: color-mix(in srgb, var(--love) 10%, var(--panel)); }
+    .upd-toast.love .upd-go { background: var(--love); border-color: var(--love); color: #fff; }
     .upd-toast p { min-width: 0; }
     .upd-toast .upd-go { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; }
     .upd-toast .upd-x { flex: none; min-height: 34px; padding: 4px 10px; border: 0; background: none; color: inherit; font-size: 18px; opacity: 0.75; }
@@ -468,6 +470,7 @@
 
     <div class="banner" id="offline"></div>
     <div class="upd-toast" id="updBar" role="status" hidden><p id="updText"></p><button type="button" class="upd-go" id="updGo"></button><button type="button" class="upd-x" id="updX">×</button></div>
+    <div class="upd-toast love" id="supBar" role="status" hidden><p id="supBarText"></p><button type="button" class="upd-go" id="supBarGo"></button><button type="button" class="upd-x" id="supBarX">×</button></div>
 
     <div class="status" id="status">
       <div class="st-main"><span class="led" id="stLed"></span><span id="stText"></span></div>
@@ -2261,6 +2264,7 @@
       const working = u && (u.state === 'downloading' || u.state === 'launching');
       const shown = !!u && u.available && (working || u.state === 'manual' || u.state === 'error' || updClosed !== u.latest);
       bar.hidden = !shown;
+      renderSupportBar();
       if (!shown) return;
       bar.classList.toggle('bad', u.state === 'error' || u.state === 'manual');
       $('updText').textContent = updText(u);
@@ -2268,6 +2272,26 @@
       $('updGo').textContent = u.state === 'error' || u.state === 'manual' ? T.updRetry : T.updGo;
       $('updX').hidden = working;
       $('updX').setAttribute('aria-label', T.updClose); $('updX').title = T.updClose;
+    }
+    let supDismissed = false;
+    function renderSupportBar() {
+      const bar = $('supBar');
+      if (!bar) return;
+      const busyModal = $('supBack').classList.contains('show') || $('dzBack').classList.contains('show') ||
+                        $('swBack').classList.contains('show') || $('reportBox').classList.contains('show') || mapOn;
+      const shown = !!(last && last.support === true) && !supDismissed && $('updBar').hidden && !busyModal;
+      bar.hidden = !shown;
+      if (!shown) return;
+      setText($('supBarText'), `♥ ${T.supportT}`);
+      setText($('supBarGo'), T.supportBtn);
+      $('supBarX').setAttribute('aria-label', T.updClose); $('supBarX').title = T.updClose;
+    }
+    async function answerSupport(opened) {
+      supDismissed = true;
+      if (last) last.support = false;
+      renderSupportBar();
+      try { await fetch(`/api/support?opened=${opened ? 1 : 0}`, { method: 'POST' }); } catch (e) {}
+      if (opened) showSupport();
     }
     async function startUpdate() {
       const u = last && last.update;
@@ -2658,6 +2682,8 @@
       $('btnSupport').addEventListener('click', showSupport);
       $('updGo').addEventListener('click', startUpdate);
       $('updX').addEventListener('click', () => { updClosed = last && last.update ? last.update.latest : ''; renderUpdate(); });
+      $('supBarGo').addEventListener('click', () => answerSupport(true));
+      $('supBarX').addEventListener('click', () => answerSupport(false));
       $('supportFoot').addEventListener('click', showSupport);
       $('btnSupClose').addEventListener('click', hideSupport);
       $('supBack').addEventListener('click', e => { if (e.target === $('supBack')) hideSupport(); });

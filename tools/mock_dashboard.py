@@ -30,6 +30,7 @@ PROXY = None
 REMAP = {}
 BUSY = False
 UPDATE = {"version": "1.0.4-mock", "started": None}
+SUPPORT = {"due": True}
 LATEST = "1.7.4"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                        "image/gif", {"Access-Control-Allow-Origin": "*"})
         elif url.path == "/api/state":
             state = {"version": UPDATE["version"], "build": 0, "lang": "en", "uptime_ms": now_ms(), "now_ms": now_ms(),
-                     "slots": [ds4_slot(t), dongle.slot(t), FREE], "update": update_state()}
+                     "slots": [ds4_slot(t), dongle.slot(t), FREE], "update": update_state(), "support": SUPPORT["due"]}
             for slot in state["slots"]:
                 slot["raw_buttons"] = slot["raw_seen"] = slot["buttons"]
                 for k in ("lx", "ly", "rx", "ry"):
@@ -192,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         log(f"web: mock received POST {self.path}")
         url = urlparse(self.path)
+        if url.path == "/api/support":
+            SUPPORT["due"] = False
         if url.path == "/api/update":
             if BUSY:
                 self._send(409, '{"status":"refused","error":"busy"}', "application/json")

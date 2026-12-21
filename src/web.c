@@ -27,6 +27,54 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/time.h>
+#include <time.h>
+
+#define SUPPORT_FILE      "/data/anypad/support.txt"
+#define SUPPORT_CLOSED_S  (7 * 86400LL)
+#define SUPPORT_OPENED_S  (30 * 86400LL)
+
+static pthread_mutex_t g_sup_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_sup_loaded = 0;
+static long long g_sup_after = 0;
+
+static void support_load_locked(void)
+{
+    if (g_sup_loaded) return;
+    g_sup_loaded = 1;
+    FILE *f = fopen(SUPPORT_FILE, "r");
+    if (!f) return;
+    long long v = 0;
+    if (fscanf(f, "%lld", &v) == 1 && v > 0) g_sup_after = v;
+    fclose(f);
+}
+
+static int support_due(void)
+{
+    long long now = (long long)time(NULL);
+    pthread_mutex_lock(&g_sup_lock);
+    support_load_locked();
+    int due = now >= g_sup_after;
+    pthread_mutex_unlock(&g_sup_lock);
+    return due;
+}
+
+static void support_answered(int opened)
+{
+    long long now = (long long)time(NULL);
+    pthread_mutex_lock(&g_sup_lock);
+    support_load_locked();
+    g_sup_after = now + (opened ? SUPPORT_OPENED_S : SUPPORT_CLOSED_S);
+    char tmp[sizeof(SUPPORT_FILE) + 4];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", SUPPORT_FILE);
+    FILE *f = fopen(tmp, "w");
+    if (f) {
+        fprintf(f, "%lld\n", g_sup_after);
+        if (fclose(f) == 0) rename(tmp, SUPPORT_FILE);
+        else unlink(tmp);
+    }
+    pthread_mutex_unlock(&g_sup_lock);
+    log_line("web: support balloon %s, back in %d days", opened ? "opened" : "closed", opened ? 30 : 7);
+}
 
 static int g_server_fd = -1;
 static pthread_t g_server_thread;
@@ -311,7 +359,7 @@ static void handle_client(int cfd)
         if (jlen < (int)sizeof(json)) jlen += bt_adapter_status_json(json + jlen, (int)sizeof(json) - jlen);
         if (jlen < (int)sizeof(json)) jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, ",");
         if (jlen < (int)sizeof(json)) jlen += upd_json(json + jlen, sizeof(json) - (size_t)jlen);
-        if (jlen < (int)sizeof(json)) jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, "}");
+        if (jlen < (int)sizeof(json)) jlen += snprintf(json + jlen, sizeof(json) - (size_t)jlen, ",\"support\":%s}", support_due() ? "true" : "false");
         if (jlen >= (int)sizeof(json)) jlen = (int)sizeof(json) - 1;
 
         res_len = snprintf(res, sizeof(res),
@@ -382,6 +430,16 @@ static void handle_client(int cfd)
         res_len = snprintf(res, sizeof(res),
             "HTTP/1.1 %s\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
             ok ? "200 OK" : "400 Bad Request", strlen(body), body);
+        write(cfd, res, (size_t)res_len);
+    }
+    else if (strncmp(req, "POST /api/support", 17) == 0) {
+        char *p = strstr(req, "opened=");
+        int opened = p && atoi(p + 7) != 0;
+        support_answered(opened);
+        const char *ok = "{\"status\":\"ok\"}";
+        res_len = snprintf(res, sizeof(res),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+            strlen(ok), ok);
         write(cfd, res, (size_t)res_len);
     }
     else if (req_is(req, "POST /api/update")) {
