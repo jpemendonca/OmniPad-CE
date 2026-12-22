@@ -15,7 +15,7 @@ fi
 SDK=/opt/ps5-payload-sdk
 if [ ! -d "$SDK/toolchain" ]; then
     tmp=$(mktemp -d)
-    curl -sSL https://github.com/ps5-payload-dev/sdk/releases/download/v0.43/ps5-payload-sdk.zip -o "$tmp/sdk.zip"
+    curl -sSL https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip -o "$tmp/sdk.zip"
     unzip -q "$tmp/sdk.zip" -d "$tmp"
     mv "$tmp/ps5-payload-sdk" "$SDK"
 fi
