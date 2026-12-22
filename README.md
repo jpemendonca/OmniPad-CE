@@ -30,7 +30,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Sony DualShock 4 (CUH-ZCT1) | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | 8BitDo Ultimate 2C | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
 | Machenike G5 Pro / G5 Pro Max SE | 2.4 GHz dongle or USB-C cable | ✅ Tested on a PS5, FW 13.60 |
-| GameSir G7 Pro (WUCHANG, HID mode) | USB cable | 🟡 Read from its report layout, not yet tested on a console |
+| GameSir G7 Pro (WUCHANG, HID mode) | USB cable or 2.4 GHz dongle | ✅ Confirmed by the community (FW 13.60) |
 | GameSir G7 Pro 8K | 2.4 GHz dongle | ✅ Reported working by the community |
 | GuliKit TT Pro | 2.4 GHz dongle | ✅ Confirmed by the community |
 | Flydigi Vader 5 Pro | 2.4 GHz dongle | ✅ Reported working by the community |
@@ -42,7 +42,8 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 | Sony DualShock 3 | USB cable | ✅ Tested on a PS5, FW 13.60 |
 | Thrustmaster T248X wheel, in PC mode | USB cable | ✅ Confirmed by the community (no force feedback) |
 | 8BitDo Ultimate Wired for Xbox | USB cable | 🟡 Read like the other licensed Xbox pads, not yet tested on a console |
-| Xbox 360, Switch Pro, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
+| Nintendo Switch Pro | USB cable | ✅ Confirmed by the community (FW 12.20) |
+| Xbox 360, generic USB pads | USB cable | 🟡 Written from the spec, not yet tested on a console |
 | Hori Horipad 4 FPS / 4 FPS Plus | USB cable | 🟡 Written from the spec (DS4 protocol), not yet tested on a console |
 | XIM4 (shows up as a Horipad 4 FPS Plus) | USB cable | ✅ Confirmed by the community, FW 12.00 |
 | Nintendo Joy-Con (original), always the two together as one controller | Bluetooth, through a USB adapter | ✅ Tested on a PS5, FW 13.60, on a TP-Link UB500 and a generic CSR adapter, and confirmed by the community |
@@ -50,7 +51,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 
 The official DualSense stays player 1 on the console's own radio. OmniPad never touches that radio.
 
-Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
+Not supported: adaptive triggers and haptics on non-DualSense pads, free-form touchpad tracking (clicks and optional simulated 4-way swipes are supported), and the Microsoft Xbox Wireless Adapter dongle.
 
 Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 

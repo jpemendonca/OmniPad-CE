@@ -51,7 +51,9 @@ No painel você testa os botões do controle, vê se a conexão está boa, parei
 
 Ninguém precisa fazer isso: o controle já funciona como está. Se o seu não tem botão de touchpad, ou você quer trocar algum botão, aperte **Mapear botões** ao lado do desenho do controle no painel. Clique no botão do desenho e, em até 10 segundos, aperte no controle o que vai virar ele. Apertar dois juntos cria um atalho, como L3 + R3 para o touchpad. Vale para aquele modelo de controle e fica salvo. **Restaurar tudo ao padrão** desfaz tudo. Se um botão gasto aperta sozinho, **Desligar um botão**, embaixo do desenho, faz ele parar de chegar ao console: aperte esse botão no controle ou, se ele estiver preso, clique nele no desenho.
 
-Se um analógico tem drift (mexe sozinho), aperte **Zona morta** ao lado de **Mapear botões** e arraste a barra embaixo daquele analógico. O anel desenhado no círculo é a zona. O ponto é o analógico, e fica cinza enquanto está dentro do anel, onde o jogo o vê parado no centro. Fora do anel ele ainda vai até o fim. Fica salvo para aquele modelo de controle, e **Desligar as duas** apaga.
+Se um analógico tem drift (mexe sozinho), aperte **Zona morta** ao lado de **Mapear botões** para abrir o ajuste. Arraste a barra daquele analógico até o anel azul cobrir o drift — tudo dentro do anel fica parado no centro pro jogo, e fora dele continua indo até o fim. Fica salvo para aquele modelo de controle (o anel azul e o valor continuam aparecendo no card), e **Desligar as duas** apaga.
+
+Para jogos que pedem deslize no touchpad, aperte **Gestos** ao lado de **Zona morta**. Ele vem desligado por padrão: ative a chave, escolha um único botão ativador e se a direção vem do direcional ou de um analógico. Um toque rápido mantém a função normal do botão; segurar o botão e empurrar uma direção faz o deslize no touchpad e esconde a direção do jogo.
 
 ## Não funcionou?
 
