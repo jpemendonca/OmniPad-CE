@@ -64,7 +64,7 @@ The payload updates itself from this repository's latest GitHub release (`update
 
 An update is refused with `busy` while any slot holds a controller (maintainer, 10 Dec): the restart drops every pad, and the balloon asks to turn them off or unplug them first. The check runs again right before the hand-over, in case a pad connected during the download. There are no automatic updates and no setting for them. The balloon can be closed; it comes back on the next visit or the next version.
 
-HTTPS goes through the console's `libSceHttp` and `libSceSsl` (`https.c`), with no TLS library in the payload. The payload sees no certificate store of the console, so it loads the Mozilla roots in `certs/mozilla-roots.pem`, embedded at build time, as PEM with `sceHttpsLoadCert`. PS5 Download Manager learned on the console: GitHub's answers need a 64 KB header limit, `sceHttpsDisableOption` takes the process down (skipping the check is an SSL callback that accepts), and with the roots loaded `api.github.com` verifies. The library starts on the first check, not at start-up, and logs how much of its pools it used.
+HTTPS goes through the console's `libSceHttp` and `libSceSsl` (`https.c`), with no TLS library in the payload. The payload sees no certificate store of the console, so it loads the Mozilla roots in `assets/certs/mozilla-roots.pem`, embedded at build time, as PEM with `sceHttpsLoadCert`. PS5 Download Manager learned on the console: GitHub's answers need a 64 KB header limit, `sceHttpsDisableOption` takes the process down (skipping the check is an SSL callback that accepts), and with the roots loaded `api.github.com` verifies. The library starts on the first check, not at start-up, and logs how much of its pools it used.
 
 What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5. The self-update reaches users only from the first release that contains it.
 
@@ -130,7 +130,7 @@ The 8BitDo Ultimate 2C has no row: it reports only when something changes, so it
 
 ## Secrets and config
 
-There are none. No `.env`, keys or accounts. The external inputs are the Realtek firmware, which `tools/get-bt-firmware.sh` downloads into `firmware/` (gitignored) and the build embeds when it is present, and the Mozilla root certificates in `certs/mozilla-roots.pem` (`docs/THIRD_PARTY.md`).
+There are none. No `.env`, keys or accounts. The external inputs are the Realtek firmware, which `tools/get-bt-firmware.sh` downloads into `firmware/` (gitignored) and the build embeds when it is present, and the Mozilla root certificates in `assets/certs/mozilla-roots.pem` (`docs/THIRD_PARTY.md`).
 
 ## Releases
 

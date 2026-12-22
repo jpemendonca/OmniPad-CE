@@ -48,10 +48,10 @@ DAMAGE.
 
 ## Mozilla root certificates
 
-`certs/mozilla-roots.pem` holds the root certificates Mozilla trusts for websites, as shipped by Ubuntu's `ca-certificates` package (version 20260601~26.04.1, 121 roots). The payload embeds them for the update check, because the PS5 gives a payload no certificate store of its own. Refresh the file from a current `ca-certificates` now and then:
+`assets/certs/mozilla-roots.pem` holds the root certificates Mozilla trusts for websites, as shipped by Ubuntu's `ca-certificates` package (version 20260601~26.04.1, 121 roots). The payload embeds them for the update check, because the PS5 gives a payload no certificate store of its own. Refresh the file from a current `ca-certificates` now and then:
 
 ```bash
-cat /usr/share/ca-certificates/mozilla/*.crt > certs/mozilla-roots.pem
+cat /usr/share/ca-certificates/mozilla/*.crt > assets/certs/mozilla-roots.pem
 ```
 
 The certificate data is under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).

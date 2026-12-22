@@ -42,7 +42,7 @@ int https_header(const char *headers, size_t len, const char *name, char *out, s
 #include <pthread.h>
 #include <stdint.h>
 
-#include "certs_pem.h"  /* generated from certs/mozilla-roots.pem by tools/embed_web.py */
+#include "certs_pem.h"  /* generated from assets/certs/mozilla-roots.pem by tools/embed_web.py */
 
 int sceNetInit(void);
 int sceNetPoolCreate(const char *name, int size, int flags);

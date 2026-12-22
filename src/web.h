@@ -2,7 +2,7 @@
 #define WEB_H
 
 /* Starts the dashboard server on its own thread. Besides the dashboard and its API (the table
- * in SPECS.md), it serves the Media tab icon's page:
+ * in docs/SPECS.md), it serves the Media tab icon's page:
  *   GET /start             web/start.html, kept by the browser through /omnipad.appcache: it
  *                          opens the dashboard when OmniPad answers /ping or /ping.gif, and says
  *                          how to start OmniPad when it does not

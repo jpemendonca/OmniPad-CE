@@ -142,7 +142,7 @@ make test
 
 More detail: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) and [docs/FIRMWARE_1360_GUIDE.md](docs/FIRMWARE_1360_GUIDE.md).
 
-This project is developed with AI agents. Agents, and anyone changing the code, start at [AGENTS.md](AGENTS.md), then [CODESTYLE.md](CODESTYLE.md) and [SPECS.md](SPECS.md).
+This project is developed with AI agents. Agents, and anyone changing the code, start at [AGENTS.md](AGENTS.md), then [docs/CODESTYLE.md](docs/CODESTYLE.md) and [docs/SPECS.md](docs/SPECS.md).
 
 ---
 

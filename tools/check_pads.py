@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measures every connected controller on the PS5 and compares it with the table in SPECS.md.
+"""Measures every connected controller on the PS5 and compares it with the table in docs/SPECS.md.
 
 Move the sticks of every controller while it runs: most pads only report on a change.
 Exits with 1 when a controller fell under 85% of its reference or stopped reporting.
@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-SPECS = Path(__file__).resolve().parent.parent / "SPECS.md"
+SPECS = Path(__file__).resolve().parent.parent / "docs" / "SPECS.md"
 MIN_SHARE = 0.85
 LINKS = {1: "Bluetooth", 2: "Bluetooth", 3: "USB", 4: "2.4 GHz dongle"}
 GAP_WARN_MS = 500   # a DS4 with gaps over 1 s was the bug of 2 Nov

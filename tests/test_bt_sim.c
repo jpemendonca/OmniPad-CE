@@ -40,7 +40,7 @@ void log_line(const char *fmt, ...)
 #define SIM_SENT     16384
 #define SIM_LATENCY  2      /* ms until a command's reply */
 #define CLONE_HANG   5000   /* a clone hung ~5 s on a command sent while a pad reported (PS5, 2 Nov) */
-#define PAD_PERIOD   10     /* the DS4 measured 97 reports/s on the PS5 (SPECS.md) */
+#define PAD_PERIOD   10     /* the DS4 measured 97 reports/s on the PS5 (docs/SPECS.md) */
 #define XBOX_SILENT  61000  /* an Xbox subscribed without its values read stayed silent 61 s (PS5, 2 Nov) */
 
 typedef struct { long at; int acl, len; unsigned char d[SIM_PKT]; } sim_pkt;

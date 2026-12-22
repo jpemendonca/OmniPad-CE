@@ -15,7 +15,7 @@ ps5:
 ifndef PS5_PAYLOAD_SDK
 	$(error PS5_PAYLOAD_SDK is undefined. Please export PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk)
 endif
-	$(MAKE) -f ps5.mk
+	$(MAKE) -f tools/ps5.mk
 
 send: ps5
 	@echo "[*] Sending payload to PS5 $(PS5_HOST):$(PS5_PORT)..."

@@ -59,7 +59,7 @@ VERSIONED := $(patsubst src/%.c,$(BUILD)/%.o,$(shell grep -l '"version.h"' $(SRC
 $(VERSIONED): $(GEN)/version.stamp
 
 # Root certificates for the update check (https.c): the payload sees no store of the console
-$(GEN)/certs_pem.h: certs/mozilla-roots.pem tools/embed_web.py
+$(GEN)/certs_pem.h: assets/certs/mozilla-roots.pem tools/embed_web.py
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py $< $@ CERTS_PEM
 
