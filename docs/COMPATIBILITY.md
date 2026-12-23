@@ -90,7 +90,7 @@ The PS5 has one Bluetooth radio, and the DualSense needs it. Sharing it with the
 | TP-Link UB500 (`2357:0604`) | Realtek RTL8761BU | 🟢 **Verified on PS5 Hardware**: OmniPad uploads the linux-firmware patch on its own (~0.3 s) |
 | Other RTL8761B / RTL8761BU adapters | Realtek RTL8761B | 🟡 Same chip and firmware: expected to work |
 | Generic "CSR 4.0" dongles, Baseus included (`0a12:0001`, manufacturer not CSR) | CSR8510 clone | 🟠 **Verified, with limits**: one pad works, and a DS4 and a USB 8BitDo dongle work together. They get no background search or LE scan with a pad connected. An HCI command sent while a pad is reporting can hang the chip for 5 s and lock it up: the Pair button with a pad playing can do that. A locked-up adapter gets a USB reset (`USB_DEVICEENUMERATE`), and if it does not come back the user is asked to replug it. |
-| Other adapters that need no firmware (genuine CSR8510, some Broadcom) | various | 🟡 Expected to work, not tested |
+| Other adapters that need no firmware (genuine CSR8510, some Broadcom) | various | CSR8510 tested with an Xbox One S. |
 | Other Realtek chips (RTL8821C, RTL8822B, ...) | Realtek | 🔴 Not yet: each needs its own firmware |
 
 Any USB device with a Bluetooth HCI interface (class `E0/01/01`) is used, except MediaTek (`0e8d`) and Marvell (`1286`), the vendors of the console's own radio.

@@ -187,7 +187,7 @@ typedef struct {
     int suspend_off;                /* HID Control Point: Exit Suspend written */
     int create_out;                 /* our LE Create Connection awaits its status */
     int refused;                    /* times it was refused as busy (0x0c) */
-    long retry_at;                  /* when to ask again after a cancel, 0 if not */
+    long retry_at;                  /* earliest create after scan-off or a cancel, 0 if not deferred */
     long t_smp, t_enc;
     int notes_logged;               /* OmniPad: notifications written to the log so far */
     int info_asked;                 /* OmniPad: the link's features, version and PHY were asked for */
@@ -311,6 +311,9 @@ struct host {
     long le_rest_until;
     int le_irk_ok;
     int le_scanning, le_scan_want;
+    int le_scan_pending;            /* OmniPad: CSR scan change awaiting Command Complete */
+    long le_scan_retry;             /* CSR scan command rejection backoff */
+    int le_host_changed;            /* restore the adapter's previous LE host setting on close */
     int le_scan_light;              /* OmniPad: the light scan parameters are set */
     int was_inquiring;              /* OmniPad: the inquiry was running at the last poll */
     long le_turn_until;             /* OmniPad: no new inquiry before this, the LE scan's turn */
@@ -357,6 +360,13 @@ struct host {
     int probes;
 };
 
+/* OmniPad: match the adapter's USB ID, including CSR8510 clones. */
+static inline int chip_is_csr8510(const host_t *h)
+{
+    const hci_ops *ops = h->hci.ops;
+    return ops->chip_vendor && ops->chip_product &&
+           ops->chip_vendor(h->hci.ctx) == 0x0a12 && ops->chip_product(h->hci.ctx) == 0x0001;
+}
 
 /* Dialog mode: settings that can be changed while AnyPad runs (web /api/tune). */
 typedef struct {
@@ -393,7 +403,7 @@ void db_save(host_t *h);
 void db_forget(host_t *h, const unsigned char *addr);
 
 /* le.c */
-void le_setup(host_t *h);
+void le_setup(host_t *h, int le_host);
 void le_on_meta(host_t *h, const unsigned char *ev, int len);
 void le_on_complete(host_t *h, const unsigned char *ev, int len);
 void le_on_frame(host_t *h, link_t *l, unsigned cid, const unsigned char *d, int len);
