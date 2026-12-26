@@ -142,7 +142,7 @@ int main(int argc, char **argv)
     log_line("main: PS5 system detected, raw FW version 0x%08x (%x.%02x)",
              fw, (fw >> 24) & 0xFF, (fw >> 16) & 0xFF);
     if (fw > ANYPAD_MAX_FW) {
-        log_line("main: WARNING - FW 0x%08x exceeds tested 13.60 maximum", fw);
+        log_line("main: WARNING - FW 0x%08x exceeds tested 14.42 maximum", fw);
     }
 #else
     log_line("main: Running in host simulation/standalone mode");
