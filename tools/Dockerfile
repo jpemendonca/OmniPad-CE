@@ -3,9 +3,9 @@ FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y \
     clang-18 \
     lld-18 \
+    llvm-18 \
     make \
     curl \
-    unzip \
     python3 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -16,12 +16,13 @@ RUN ln -s /usr/bin/clang-18 /usr/local/bin/clang && \
     printf '#!/bin/sh\ncase "$1" in --bindir) echo /usr/lib/llvm-18/bin;; --version) echo 18.1.3;; *) exit 1;; esac\n' > /usr/local/bin/llvm-config && \
     chmod +x /usr/local/bin/llvm-config
 
-# Download and install precompiled PS5 Payload SDK v0.43
+# Built from source: v0.50, the latest release, has no kernel offsets for 14.23, 14.40 and 14.42
+ARG SDK_COMMIT=dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0
 ENV PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 RUN mkdir -p /tmp/sdk && \
-    curl -sL https://github.com/ps5-payload-dev/sdk/releases/download/v0.43/ps5-payload-sdk.zip -o /tmp/sdk.zip && \
-    unzip -q /tmp/sdk.zip -d /tmp/sdk && \
-    mv /tmp/sdk/ps5-payload-sdk ${PS5_PAYLOAD_SDK} && \
+    curl -sSfL https://github.com/ps5-payload-dev/sdk/archive/${SDK_COMMIT}.tar.gz -o /tmp/sdk.tar.gz && \
+    tar -xzf /tmp/sdk.tar.gz -C /tmp/sdk && \
+    make -C /tmp/sdk/sdk-${SDK_COMMIT} DESTDIR=${PS5_PAYLOAD_SDK} install && \
     rm -rf /tmp/sdk*
 
 WORKDIR /work
