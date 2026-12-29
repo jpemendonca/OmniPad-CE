@@ -182,6 +182,13 @@ static void link_complete_event(long delay, unsigned code, unsigned handle, int 
     event(delay, code, p, code == 0x06 ? 3 : 4);
 }
 
+/* CSR8510 rev 22bb: model a chip that starts with LE Host off and only accepts
+ * Bluetooth 4.0 events. The rejection code on the real chip is still unknown. */
+static struct {
+    uint16_t vid, pid;
+    int host_on, mask_ok, fail_mask, fail_params, reject_scan, reject_stop;
+} csr;
+
 /* A command as the chip takes it, past the queue the host keeps in front of it */
 static int chip_command(void *ctx, uint16_t op, const uint8_t *p, int n)
 {
@@ -212,6 +219,37 @@ static int chip_command(void *ctx, uint16_t op, const uint8_t *p, int n)
 
     if (is_status_command(op)) reply_status(lat, op, 0);
 
+    if (csr.vid == 0x0a12 && csr.pid == 0x0001) {
+        static const unsigned char features[] = { 0xff, 0xff, 0x8f, 0xfe, 0xdb, 0xff, 0x5b, 0x87 };
+        static const unsigned char mask[8] = { 0x1f };
+        unsigned char host[2] = { (unsigned char)csr.host_on, 0 };
+        switch (op) {
+        case 0x1003:
+            reply_complete(lat, op, 0, features, sizeof features);
+            return 1;
+        case 0x0C6C:
+            reply_complete(lat, op, 0, host, sizeof host);
+            return 1;
+        case 0x0C6D:
+            if (n == 2 && p[1] == 0) csr.host_on = p[0];
+            reply_complete(lat, op, 0, NULL, 0);
+            return 1;
+        case 0x2001:
+            csr.mask_ok = csr.host_on && n == 8 && !memcmp(p, mask, 8) && !csr.fail_mask;
+            reply_complete(lat, op, csr.mask_ok ? 0 : 0x12, NULL, 0);
+            return 1;
+        case 0x200B:
+            if (!csr.fail_params) break;
+            reply_complete(lat, op, 0x12, NULL, 0);
+            return 1;
+        case 0x200C:
+            if (p[0] && csr.reject_scan) csr.reject_scan--;
+            else if (!p[0] && csr.reject_stop) csr.reject_stop--;
+            else break;
+            reply_complete(lat, op, 0x0C, NULL, 0);
+            return 1;
+        }
+    }
     switch (op) {
     case OP_READ_BUFFER_SIZE: {
         unsigned char r[7];
@@ -655,7 +693,11 @@ static int sim_next_acl(void *ctx, unsigned char *out, int max)
 
 static void sim_close(void *ctx) { (void)ctx; }
 
+static int sim_chip_vendor(void *ctx) { (void)ctx; return csr.vid; }
+static int sim_chip_product(void *ctx) { (void)ctx; return csr.pid; }
+
 static const hci_ops k_sim = {
+    .chip_vendor = sim_chip_vendor, .chip_product = sim_chip_product,
     .cmd = sim_cmd, .acl_send = sim_acl_send, .pump = sim_pump,
     .next_event = sim_next_event, .next_acl = sim_next_acl, .close = sim_close,
 };
@@ -983,6 +1025,8 @@ static void test_ds4_streaming_storedXboxOff_keepsItsRate(void)
 static void test_ds4_streaming_clone_getsNoCommandAtAll(void)
 {
     /* arrange: a clone hangs ~5 s on any command that arrives while a pad reports */
+    csr.vid = 0x0a12;
+    csr.pid = 0x0001;
     host_t *h = sim_open(1);
     store_ds4(h);
     store_xbox(h);
@@ -997,6 +1041,7 @@ static void test_ds4_streaming_clone_getsNoCommandAtAll(void)
     int r = rate(h, s, 120000);
 
     /* assert */
+    CHECK(csr.host_on && csr.mask_ok && h->le_ok, "the clone uses CSR8510 LE setup before play");
     CHECK(r >= 90, "the DS4 keeps its rate on the clone, got %d reports/s", r);
     CHECK(!g_c.scan_on, "no LE scan on a clone with a pad connected");
     CHECK(commands_since(from) == 0, "not one command in 2 minutes of play, got %d", commands_since(from));
@@ -1004,6 +1049,8 @@ static void test_ds4_streaming_clone_getsNoCommandAtAll(void)
     CHECK(g_c.hangs == hangs_before, "the clone does not hang during play, got %d", g_c.hangs - hangs_before);
     CHECK(hangs_before == 0, "nor while the pad connects, got %d", hangs_before);
     host_close(h);
+    CHECK(!csr.host_on, "LE Host restored after a slow clone disconnect");
+    memset(&csr, 0, sizeof csr);
 }
 
 static void test_search_nothingConnected_takesTurnsWithLeScan(void)
@@ -1273,6 +1320,176 @@ static void test_transport_chipGoesDeaf_isLostInSeconds(void)
     host_close(h);
 }
 
+static void test_csr8510_partialId_keepsDefaultSetup(void)
+{
+    static const uint16_t ids[][2] = { { 0x0a12, 0x0002 }, { 0x1234, 0x0001 } };
+    for (int i = 0; i < 2; i++) {
+        /* arrange */
+        csr.vid = ids[i][0];
+        csr.pid = ids[i][1];
+
+        /* act */
+        host_t *h = sim_open(0);
+        run(h, 100);
+
+        /* assert */
+        CHECK(h->le_ok && count_op_since(0, 0x2025) && !count_op_since(0, 0x0C6D),
+              "%04x:%04x keeps the default LE setup", csr.vid, csr.pid);
+        host_close(h);
+    }
+    memset(&csr, 0, sizeof csr);
+}
+
+static void test_csr8510_leAfterReset_scansAndReachesXboxOne(void)
+{
+    /* arrange */
+    memset(&csr, 0, sizeof csr);
+    csr.vid = 0x0a12;
+    csr.pid = 0x0001;
+    csr.reject_scan = 1;
+    host_t *h = sim_open(0);
+    g_auto_on = 1;
+
+    /* act */
+    run(h, 20000);
+
+    /* assert */
+    CHECK(count_op_since(0, 0x1003) == 1 && count_op_since(0, 0x0C6C) == 1, "reuse startup feature and LE Host reads");
+    CHECK(csr.host_on && csr.mask_ok && h->le_ok, "LE Host precedes the 4.0 event mask");
+    CHECK(count_op_since(0, 0x2025) == 0, "no P-256 command on HCI 4.0");
+    CHECK(!csr.reject_scan && g_c.scan_on_ms > 1000, "a refused scan is retried");
+    CHECK(g_c.overlap_ms == 0 && g_c.inq_started > 0, "Classic takes its own turns");
+
+    /* act: the One S uses the same HID service layout as the Series simulator */
+    store_xbox(h);
+    db_find(h, XBOX_ADDR)->pid = 0x0B20;
+    g_c.xbox.on = 1;
+    run(h, 20000);
+    int slot = slot_of_addr(h, XBOX_ADDR);
+
+    /* assert */
+    CHECK(slot >= 0 && g_seen.pid[slot] == 0x0B20 && g_seen.states[slot] > 0, "Xbox One S input reaches a slot");
+    CHECK(!g_c.create_during_scan && !g_c.create_during_inquiry, "discovery stops before connecting");
+    host_close(h);
+    CHECK(!csr.host_on && count_op_since(0, 0x0C6D) == 2, "LE Host restored on close");
+    memset(&csr, 0, sizeof csr);
+}
+
+static void test_csr8510_newPad_triesToConnect(void)
+{
+    /* arrange: no saved Xbox record. The advertisement has gamepad appearance 03c4. */
+    memset(&csr, 0, sizeof csr);
+    csr.vid = 0x0a12;
+    csr.pid = 0x0001;
+    host_t *h = sim_open(0);
+    g_auto_on = 1;
+    g_c.xbox.on = 1;
+
+    /* act: stop at the connection request. The chip does not simulate first-time pairing. */
+    for (int i = 0; i < 1500 && !g_c.xbox.creating; i++) adapter_turn(h);
+
+    /* assert */
+    CHECK(g_c.xbox.creating && !h->ndb, "new LE gamepad discovered without a saved bond");
+    CHECK(!g_c.create_during_scan && !g_c.create_during_inquiry, "neither search overlaps Create Connection");
+    host_close(h);
+    memset(&csr, 0, sizeof csr);
+}
+
+static void test_csr8510_advertDuringScanChange_waitsForStop(void)
+{
+    for (int stopping = 0; stopping <= 1; stopping++) {
+        /* arrange: automatic search switches to Classic just as an advert arrives */
+        csr.vid = 0x0a12;
+        csr.pid = 0x0001;
+        host_t *h = sim_open(0);
+        store_xbox(h);
+        g_auto_on = stopping;
+        adapter_turn(h);
+        if (stopping) adapter_turn(h);
+        CHECK(h->le_scan_pending && h->le_scan_want == !stopping, "scan change pending, stop=%d", stopping);
+
+        /* act: deliver the advert before the chip acknowledges the change */
+        xbox_advert(&g_c.xbox);
+        host_poll(h, 1);
+        CHECK(!g_c.q.count && !g_c.xbox.creating, "no second command queued before scan reply, stop=%d", stopping);
+        run(h, 100);
+
+        /* assert */
+        CHECK(count_op_since(0, 0x200C) == 2, "exactly one scan start and stop, stop=%d", stopping);
+        CHECK(count_op_since(0, 0x200D) == 1 && !g_c.create_during_scan, "connect once after scan-off");
+        host_close(h);
+        memset(&csr, 0, sizeof csr);
+    }
+}
+
+static void test_csr8510_scanStopRejected_retriesBeforeConnect(void)
+{
+    /* arrange */
+    csr.vid = 0x0a12;
+    csr.pid = 0x0001;
+    csr.reject_stop = 1;
+    host_t *h = sim_open(0);
+    store_xbox(h);
+    run(h, 100);
+
+    /* act */
+    xbox_advert(&g_c.xbox);
+    run(h, 900);
+    CHECK(!csr.reject_stop && g_c.scan_on && !g_c.xbox.creating, "wait after rejected scan-off");
+    run(h, 300);
+
+    /* assert */
+    CHECK(count_op_since(0, 0x200C) == 3 && !g_c.scan_on, "retry the rejected stop once");
+    CHECK(count_op_since(0, 0x200D) == 1 && !g_c.create_during_scan, "connect only after successful retry");
+    host_close(h);
+    memset(&csr, 0, sizeof csr);
+}
+
+static void test_csr8510_scanStopNeverSucceeds_releasesLink(void)
+{
+    /* arrange */
+    csr.vid = 0x0a12;
+    csr.pid = 0x0001;
+    csr.reject_stop = 20;
+    host_t *h = sim_open(0);
+    store_xbox(h);
+    run(h, 100);
+
+    /* act */
+    xbox_advert(&g_c.xbox);
+    run(h, 9000);
+
+    /* assert */
+    CHECK(!link_by_addr(h, XBOX_ADDR), "a refused scan stop cannot block other links forever");
+    CHECK(!count_op_since(0, 0x200D) && !count_op_since(0, 0x200E), "no create or cancel before scan-off");
+    host_close(h);
+    memset(&csr, 0, sizeof csr);
+}
+
+static void test_csr8510_setupRefused_keepsClassic(void)
+{
+    for (int i = 0; i < 2; i++) {
+        /* arrange */
+        memset(&csr, 0, sizeof csr);
+        csr.vid = 0x0a12;
+        csr.pid = 0x0001;
+        csr.host_on = 1;
+        csr.fail_mask = !i;
+        csr.fail_params = i;
+        host_t *h = sim_open(0);
+        g_auto_on = 1;
+
+        /* act */
+        run(h, 12000);
+
+        /* assert */
+        CHECK(!h->le_ok && !g_c.scan_on_ms && g_c.inq_started, "Classic still works after setup failure %d", i);
+        host_close(h);
+        CHECK(csr.host_on && !count_op_since(0, 0x0C6D), "an enabled host is left alone");
+    }
+    memset(&csr, 0, sizeof csr);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1297,6 +1514,13 @@ int main(void)
     test_ds4_switchedOffAndOn_comesBack();
     test_transport_adapterPulled_isLost();
     test_transport_chipGoesDeaf_isLostInSeconds();
+    test_csr8510_partialId_keepsDefaultSetup();
+    test_csr8510_leAfterReset_scansAndReachesXboxOne();
+    test_csr8510_setupRefused_keepsClassic();
+    test_csr8510_newPad_triesToConnect();
+    test_csr8510_advertDuringScanChange_waitsForStop();
+    test_csr8510_scanStopRejected_retriesBeforeConnect();
+    test_csr8510_scanStopNeverSucceeds_releasesLink();
     printf("test_bt_sim: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

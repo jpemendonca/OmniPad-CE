@@ -50,6 +50,8 @@ typedef struct hci_ops {
      * system's own links (the DualSense) lose whatever we take: with no pad
      * of ours, none should be kept. */
     void (*acl_reads)(void *ctx, int n);
+    /* OmniPad: optional USB product ID of the adapter, 0 if unknown. */
+    int  (*chip_product)(void *ctx);
 } hci_ops;
 
 typedef struct {

@@ -24,7 +24,7 @@ Depois de iniciar, confira o aviso no canto da tela: **"OmniPad ... ativo"**. El
 
 - **Com fio ou dongle 2.4G:** plugue numa porta USB do PS5. Aparece o aviso "OmniPad: <controle> conectado".
 - **Bluetooth (DualShock 4 ou Xbox Series):**
-  1. Plugue um adaptador Bluetooth USB no PS5. Foram testados o TP-Link UB500 e um genérico "CSR 4.0" comum. Aparece o aviso "adaptador Bluetooth pronto".
+  1. Plugue um adaptador Bluetooth USB no PS5. Foram testados o TP-Link UB500, o CSR8510 original com um Xbox One S e um genérico "CSR 4.0" comum. Aparece o aviso "adaptador Bluetooth pronto".
   2. Coloque o controle em pareamento. No DS4, segure **Share + PS** até a luz piscar rápido. No Xbox, segure o botão de parear, em cima do controle, até o logo piscar rápido.
   3. Em alguns segundos ele conecta. Da próxima vez, é só ligar o controle: **PS** no DS4, o botão **Xbox** no Xbox.
 

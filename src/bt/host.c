@@ -2471,6 +2471,8 @@ void host_poll(host_t *h, int timeout_ms)
     if (h->was_inquiring && !h->inquiring) h->le_turn_until = now + T_LE_TURN;
     h->was_inquiring = h->inquiring;
     if (now < h->pair_until && !h->inquiring && !linking && !h->repage_at && now >= h->le_turn_until) {
+        /* OmniPad: a CSR8510 must finish stopping the LE scan before an inquiry. */
+        if (h->le_ok && (h->le_scan_pending || h->le_scanning) && chip_is_csr8510(h)) return;
         start_inquiry(h);
         h->was_inquiring = h->inquiring;
     }
@@ -2776,12 +2778,14 @@ static void chip_read(host_t *h, const char *name, unsigned op, const void *p, i
     log_line("chip: %s: status %#04x%s %s", name, h->cc[5], n > 40 ? " (first 40 bytes)" : "", hex);
 }
 
-static void chip_report(host_t *h)
+/* OmniPad: return LE Host support from the startup reads, or -1 if LE is unavailable. */
+static int chip_report(host_t *h)
 {
     static const unsigned char page1[1] = { 1 };
 
     chip_read(h, "version", 0x1001, NULL, 0);
     chip_read(h, "features", 0x1003, NULL, 0);
+    int has_le = h->cc_op == 0x1003 && h->cc_len >= 14 && !h->cc[5] && (h->cc[10] & 0x40);
     chip_read(h, "scan enable", 0x0C19, NULL, 0);
     chip_read(h, "page timeout", 0x0C17, NULL, 0);
     chip_read(h, "connection accept timeout", 0x0C15, NULL, 0);
@@ -2797,6 +2801,7 @@ static void chip_report(host_t *h)
     chip_read(h, "AFH assessment mode", 0x0C48, NULL, 0);
     chip_read(h, "default link policy", 0x080E, NULL, 0);
     chip_read(h, "LE host support", 0x0C6C, NULL, 0);
+    int le_host = has_le && h->cc_op == 0x0C6C && h->cc_len >= 8 && !h->cc[5] ? h->cc[6] : -1;
     chip_read(h, "local name", 0x0C14, NULL, 0);
     chip_read(h, "extended inquiry response", 0x0C51, NULL, 0);
     chip_read(h, "supported commands", 0x1002, NULL, 0);
@@ -2810,6 +2815,7 @@ static void chip_report(host_t *h)
     }
     chip_read(h, "buffer size", 0x1005, NULL, 0);
     chip_read(h, "local extended features p1", 0x1004, page1, 1);
+    return le_host;
 }
 
 /* Prepares the controller, changing as little of it as it can. The
@@ -2864,8 +2870,8 @@ static int setup(host_t *h)
 
     if (hci_sync(h, OP_READ_BD_ADDR, NULL, 0) && h->cc_len >= 12) memcpy(h->bdaddr, h->cc + 6, 6);
     log_line("controller address %s", addr_str(h->bdaddr));
-    chip_report(h);
-    le_setup(h);
+    int le_host = chip_report(h);
+    le_setup(h, le_host);
     return 1;
 }
 
@@ -2935,7 +2941,8 @@ void host_close(host_t *h)
         if (h->dead) link_free(h, &h->links[i]);    /* nothing to tell the pad */
         else link_disconnect(h, &h->links[i], "closing");    /* the pad keeps its key: it reconnects next time */
     }
-    deadline = now_ms() + 2000;
+    /* OmniPad: a clone can take 5 s to disconnect and reject an earlier LE Host restore. */
+    deadline = now_ms() + (h->le_host_changed ? 5500 : 2000);
     for (;;) {
         int any = 0;
         for (i = 0; i < HOST_MAX_PADS; i++) any |= h->links[i].used;
