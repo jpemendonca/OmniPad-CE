@@ -726,6 +726,16 @@ static void probe_usb_devices(void)
 
             /* Per-model driver by VID/PID; otherwise an XInput interface descriptor picks a class driver */
             const pad_driver_t *drv = pad_driver_lookup(vid, pid);
+            if (drv && (drv->flags & PADDRV_IGNORE)) {
+                uint32_t packed = ((uint32_t)vid << 16) | pid;
+                if (s_last_seen[bus][dev] != packed) {
+                    s_last_seen[bus][dev] = packed;
+                    log_line("usb_hotplug: Standby receiver on %s (%04x:%04x %s) — waiting for pad link",
+                             path, vid, pid, drv->name);
+                }
+                close(fd);
+                continue;
+            }
             char ifaces[160] = "";
             if (!drv && usb_inspect_descriptors(fd, NULL, ifaces, sizeof(ifaces)) == CTRL_XBOX_XINPUT) {
                 drv = pad_driver_for_xinput_class(vid, pid);

@@ -50,6 +50,7 @@ All peripherals in this table connect directly to any USB-A or USB-C port on the
 | **GameSir G7 SE (HID mode)** | USB cable (`3537:1082`) | 🟢 **Verified on PS5 Hardware (community)** | The same pad in its HID mode. Read from its report layout, confirmed working by a user (10 Dec), from the release after 1.7.4. |
 | **GameSir G7 Pro (WUCHANG, HID mode)** | USB cable or 2.4GHz dongle (`3537:1022`) | 🟢 **Verified on PS5 Hardware (community)** | Handles both 10-byte reports with report ID `0x01` and 9-byte reports without one (and 20-byte XInput reports). Confirmed working on FW 13.60 over both USB cable and the 2.4 GHz wireless dongle (issue #25, reports `88RT`, `N975`, `HHKQ`). |
 | **GameSir G7 Pro 8K** | 2.4GHz USB Dongle | 🟢 **Verified on PS5 Hardware (community)** | A user on r/ps5homebrew reported it working well. Its USB ID was not reported. |
+| **GameSir Nova 2 Lite** | 2.4GHz USB Dongle (`3537:1098`, standby `3537:2106`) | 🟢 **Verified on PS5 Hardware (FW 13.60)** | Active XInput dongle (`3537:1098`). Standby receiver PID (`3537:2106`) is ignored while the pad is off to avoid a phantom virtual pad. |
 | **Logitech Gamepads (F310, F710)** | USB Cable / 2.4G Receiver | 🟡 **Experimental (Spec-Implemented)** | Operates in either XInput or standard HID mode. |
 | **Generic PC USB Gamepads** | Standard USB Cable | 🟡 **Experimental (Spec-Implemented)** | 10-byte standard HID descriptor normalization. |
 

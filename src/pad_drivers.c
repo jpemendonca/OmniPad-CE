@@ -245,6 +245,13 @@ static const pad_driver_t k_drivers[] = {
     { 0x3537, 0x1075, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_GIP, NULL, NULL },
     { 0x3537, 0x1082, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, WIRED,  0, 0, parse_gamesir_hid, NULL },
     { 0x3537, 0x1022, "GameSir G7 Pro",                 CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, parse_gamesir_g7_pro, NULL },
+    /* GameSir Nova 2 Lite 2.4 GHz receiver enumerates as 3537:2106 (HID standby) while the pad is off,
+     * then re-enumerates as 3537:1098 (XInput ff/5d/01) once the pad links. Ignoring 3537:2106 prevents
+     * a phantom virtual DualSense slot and extra login prompt when the pad is powered down. */
+    { 0x3537, 0x2106, "GameSir 2.4G Receiver (Standby)", CTRL_UNKNOWN,    DONGLE, 0, PADDRV_IGNORE, NULL,
+      "PS5 FW 13.60, Nova 2 Lite receiver with pad off" },
+    { 0x3537, 0x1098, "GameSir Nova 2 Lite (2.4G)",     CTRL_XBOX_XINPUT, DONGLE, 0, PADDRV_XINPUT_LED_OUT, NULL,
+      "PS5 FW 13.60, 2.4G dongle" },
     { 0x3537, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x0e8f, 0,      "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, WIRED,  0, PADDRV_XINPUT_LED_OUT, NULL, NULL },
     { 0x1a34, 0xf517, "Machenike 2.4G Wireless Dongle", CTRL_XBOX_XINPUT, DONGLE, IDLE_DONGLE_MS, PADDRV_XINPUT_LED_OUT, NULL,
