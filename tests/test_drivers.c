@@ -49,6 +49,8 @@ static const expect_t k_expect[] = {
     { 0x3537, 0x1075, 0, "GameSir G7 SE",                  CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_GIP, 0 },
     { 0x3537, 0x1082, 0, "GameSir G7 SE (HID mode)",       CTRL_GENERIC_HID, CONN_USB_WIRED,      0,     0, 0 },
     { 0x3537, 0x1022, 0, "GameSir G7 Pro",                 CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
+    { 0x3537, 0x2106, 0, "GameSir 2.4G Receiver (Standby)", CTRL_UNKNOWN,    CONN_USB_DONGLE_24G, 0,     PADDRV_IGNORE, 1 },
+    { 0x3537, 0x1098, 0, "GameSir Nova 2 Lite (2.4G)",     CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 0,     PADDRV_XINPUT_LED_OUT, 1 },
     { 0x3537, 0x1234, 0, "MACHENIKE G5 Pro / ShanWan Pad", CTRL_XBOX_XINPUT, CONN_USB_WIRED,      0,     PADDRV_XINPUT_LED_OUT, 0 },
     { 0x045e, 0x0719, 1, "Xbox 360 Wireless Receiver",     CTRL_XBOX_XINPUT, CONN_USB_DONGLE_24G, 60000, 0, 0 },
     { 0x054c, 0x09cc, 0, "Sony DualShock 4 (USB)",         CTRL_SONY_DS4,    CONN_USB_WIRED,      0,     0, 0 },
